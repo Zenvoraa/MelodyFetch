@@ -14,6 +14,7 @@ const config = {
 const admins = new Set((process.env.ADMIN_CHAT_IDS || '').split(',').map(x=>x.trim()).filter(Boolean));
 const bot = new Telegraf(token);
 const busy = new Set();
+const maxConcurrentJobs = Math.max(1, Math.min(5, Number(process.env.MAX_CONCURRENT_JOBS || 2)));
 const lang = new Map();
 const platform = new Map();
 const pendingUrl = new Map();
@@ -32,12 +33,13 @@ bot.command('status',ctx=>{
  return ctx.reply('MelodyFetch is online. / ربات فعال است.');
 });
 bot.action(/^l_(fa|en)$/,async ctx=>{lang.set(ctx.chat.id,ctx.match[1]);await ctx.answerCbQuery();await ctx.reply(t(ctx).welcome,menu(ctx));});
-bot.action(/^p_(yt|sc)$/,async ctx=>{platform.set(ctx.chat.id,ctx.match[1]);await ctx.answerCbQuery();await ctx.reply(t(ctx).send);});
+bot.action(/^p_(yt|sc)$/,async ctx=>{platform.set(ctx.chat.id,ctx.match[1]);quality.delete(ctx.chat.id);pendingUrl.delete(ctx.chat.id);await ctx.answerCbQuery();await ctx.reply(t(ctx).send);});
 bot.action(/^q_(240p|360p|480p|720p|1080p)$/,async ctx=>{quality.set(ctx.chat.id,ctx.match[1]);await ctx.answerCbQuery();await processLink(ctx,pendingUrl.get(ctx.chat.id));});
 async function processLink(ctx,url){
  if(!url) return;
  const id=String(ctx.chat.id);
  if(busy.has(id)) return ctx.reply(t(ctx).busy);
+ if(busy.size >= maxConcurrentJobs) return ctx.reply('The bot is busy right now. Please try again shortly. / ربات در حال حاضر مشغول است؛ کمی بعد دوباره تلاش کن.');
  let safe, isYt;
  try {
    safe=assertSupportedUrl(url);
