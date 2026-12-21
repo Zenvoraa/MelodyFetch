@@ -47,10 +47,17 @@ else
   fi
 fi
 if rm -f "/etc/systemd/system/$SERVICE.service"; then ok "Service unit file removed."; else step_fail "Could not remove systemd unit file."; fi
-if systemctl daemon-reload && systemctl reset-failed "$SERVICE" >/dev/null 2>&1; then
-  ok "systemd reloaded."
+if systemctl daemon-reload; then
+  ok "systemd daemon reloaded."
 else
-  step_fail "systemd reload/reset failed."
+  step_fail "systemctl daemon-reload failed."
+fi
+# reset-failed returns non-zero on some systemd versions when the unit has
+# no recorded failed state. That is not an uninstall failure.
+if systemctl reset-failed "$SERVICE" >/dev/null 2>&1; then
+  ok "systemd failure state cleared."
+else
+  ok "No systemd failure state to clear (or unit was already unknown)."
 fi
 
 log "Inventorying project-managed dependencies before removing the application."
