@@ -50,7 +50,7 @@ The implementation should favor maintained, well-documented components over unkn
 Candidate components (final selection depends on compatibility and platform permissions):
 
 - **Telegram Bot API** for bot interaction and file delivery.
-- **SoundCloud official API** for track resolution and creator-enabled downloads when the API returns an authorized download asset; API access requires registered app credentials and is rate-limited.
+- **SoundCloud official API** for track resolution and creator-enabled downloads when the API returns an authorized download asset; API access requires registered app credentials (currently documented as requiring Artist Pro for app creation) and is rate-limited.
 - **YouTube official API** for permitted metadata and platform operations only. It is not a general media-download API; downloading audiovisual content requires the platform's prior written approval or another explicitly permitted workflow.
 - **FFmpeg** for permitted media processing and stream/container handling.
 - **A maintained job queue and bounded concurrency** to prevent one request from exhausting server resources.
