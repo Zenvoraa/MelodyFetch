@@ -15,6 +15,9 @@ command -v apt-get >/dev/null || die "This installer supports Ubuntu/Debian with
 mkdir -p "$STATE_DIR"
 BEFORE_PACKAGES="$(mktemp)"
 AFTER_PACKAGES="$(mktemp)"
+BEFORE_SOURCES="$(mktemp)"
+AFTER_SOURCES="$(mktemp)"
+find /etc/apt/sources.list.d /etc/apt/keyrings -maxdepth 1 -type f -print 2>/dev/null | sort -u > "$BEFORE_SOURCES" || true
 dpkg-query -W -f='${db:Status-Status} ${binary:Package}\n' 2>/dev/null | awk '$1=="installed"{print $2}' | sort -u > "$BEFORE_PACKAGES"
 command -v git >/dev/null || { apt-get update; DEBIAN_FRONTEND=noninteractive apt-get install -y git; }
 if systemctl is-active --quiet "$SERVICE"; then systemctl stop "$SERVICE"; fi
@@ -36,7 +39,10 @@ fi
 dpkg-query -W -f='${db:Status-Status} ${binary:Package}\n' 2>/dev/null | awk '$1=="installed"{print $2}' | sort -u > "$AFTER_PACKAGES"
 comm -13 "$BEFORE_PACKAGES" "$AFTER_PACKAGES" >> "$PACKAGE_MANIFEST"
 sort -u -o "$PACKAGE_MANIFEST" "$PACKAGE_MANIFEST"
-rm -f "$BEFORE_PACKAGES" "$AFTER_PACKAGES"
+find /etc/apt/sources.list.d /etc/apt/keyrings -maxdepth 1 -type f -print 2>/dev/null | sort -u > "$AFTER_SOURCES" || true
+comm -13 "$BEFORE_SOURCES" "$AFTER_SOURCES" >> "$STATE_DIR/apt-source-files-created-by-melodyfetch"
+sort -u -o "$STATE_DIR/apt-source-files-created-by-melodyfetch" "$STATE_DIR/apt-source-files-created-by-melodyfetch"
+rm -f "$BEFORE_PACKAGES" "$AFTER_PACKAGES" "$BEFORE_SOURCES" "$AFTER_SOURCES"
 id melodyfetch >/dev/null 2>&1 || useradd --system --home-dir "$APP_DIR" --shell /usr/sbin/nologin melodyfetch
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"; if [[ -n "$BACKUP" ]]; then rm -f "$BACKUP"; fi' EXIT
