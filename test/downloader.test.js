@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { assertSupportedUrl, buildYouTubeArgs, getYouTubeErrorMessage } = require('../src/downloader');
+const { assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage } = require('../src/downloader');
 
 test('accepts supported YouTube and SoundCloud URLs', () => {
   assert.match(assertSupportedUrl('https://youtu.be/abc123'), /youtu\.be/);
@@ -54,4 +54,20 @@ test('maps missing cookie files to an actionable message', () => {
 test('does not mislabel unrelated YouTube failures as expired cookies', () => {
   const message = getYouTubeErrorMessage(new Error('Network connection timed out'), true);
   assert.equal(message, 'Network connection timed out');
+});
+
+test('SoundCloud uses yt-dlp directly without API keys or browser cookies', () => {
+  const args = buildSoundCloudArgs('https://soundcloud.com/artist/track', { maxFileSizeMb: 49 }, 'downloads/test.%(ext)s');
+  assert.ok(args.includes('--no-playlist'));
+  assert.ok(args.includes('--max-filesize'));
+  assert.ok(args.includes('49M'));
+  assert.ok(args.includes('-f'));
+  assert.ok(args.includes('bestaudio/best'));
+  assert.ok(args.includes('https://soundcloud.com/artist/track'));
+  assert.ok(!args.includes('--cookies'));
+  assert.ok(!args.includes('--username'));
+});
+
+test('SoundCloud downloader rejects non-SoundCloud URLs before invoking yt-dlp', () => {
+  assert.throws(() => buildSoundCloudArgs('https://example.com/track', { maxFileSizeMb: 49 }, 'downloads/test.%(ext)s'));
 });
