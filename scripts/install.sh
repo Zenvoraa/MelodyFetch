@@ -221,13 +221,13 @@ fi
 grep -q '^SOUNDCLOUD_CLIENT_ID=' "$ENV_FILE" || printf 'SOUNDCLOUD_CLIENT_ID=\n' >> "$ENV_FILE"
 
 if ! grep -q '^SOUNDCLOUD_CLIENT_ID=.' "$ENV_FILE"; then
-  printf '\\n[MelodyFetch] SoundCloud uses its API Client ID; browser cookies are not a substitute.\\n'
-  printf '[MelodyFetch] Enter the Client ID issued for your authorized SoundCloud API application.\\n'
+  printf '\n[MelodyFetch] SoundCloud uses its API Client ID; browser cookies are not a substitute.\n'
+  printf '[MelodyFetch] Enter the Client ID issued for your authorized SoundCloud API application.\n'
   read -r -s -p "SoundCloud API Client ID (press Enter to skip): " SOUNDCLOUD_CLIENT_ID </dev/tty
   echo
   if [[ -n "$SOUNDCLOUD_CLIENT_ID" ]]; then
     sed -i '/^SOUNDCLOUD_CLIENT_ID=/d' "$ENV_FILE"
-    printf 'SOUNDCLOUD_CLIENT_ID=%s\\n' "$SOUNDCLOUD_CLIENT_ID" >> "$ENV_FILE"
+    printf 'SOUNDCLOUD_CLIENT_ID=%s\n' "$SOUNDCLOUD_CLIENT_ID" >> "$ENV_FILE"
     unset SOUNDCLOUD_CLIENT_ID
     ok "SoundCloud API Client ID saved securely in the private .env file."
   else
