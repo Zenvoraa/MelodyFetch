@@ -199,7 +199,7 @@ async function processLink(ctx,url) {
     await ctx.reply(t(ctx).working);
     result = isYt ? await downloadYouTube(safe,quality.get(ctx.chat.id) || '720p',config) : await downloadSoundCloud(safe,config);
     await ctx.replyWithDocument({source:result.file,filename:path.basename(result.file)},{caption:result.caption || t(ctx).done});
-  } catch (e) { await ctx.reply(t(ctx).fail + ' ' + String(e.message).slice(0,900)); }
+  } catch (e) { await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
   finally {
     if (result) await result.cleanup().catch(() => {});
     busy.delete(id); pendingUrl.delete(ctx.chat.id); quality.delete(ctx.chat.id);
