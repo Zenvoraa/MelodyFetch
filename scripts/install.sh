@@ -147,7 +147,6 @@ MAX_CONCURRENT_JOBS=2
 DOWNLOAD_DIR=$APP_DIR/downloads
 YTDLP_PATH=$APP_DIR/.venv/bin/yt-dlp
 YOUTUBE_COOKIES_PATH=
-SOUNDCLOUD_CLIENT_ID=
 EOF
 fi
 
@@ -217,24 +216,6 @@ else
     printf 'YOUTUBE_COOKIES_PATH=\n' >> "$ENV_FILE"
     log "Continuing without YouTube cookies. Some VPS IPs may be challenged by YouTube."
   fi
-fi
-grep -q '^SOUNDCLOUD_CLIENT_ID=' "$ENV_FILE" || printf 'SOUNDCLOUD_CLIENT_ID=\n' >> "$ENV_FILE"
-
-if ! grep -q '^SOUNDCLOUD_CLIENT_ID=.' "$ENV_FILE"; then
-  printf '\n[MelodyFetch] SoundCloud uses its API Client ID; browser cookies are not a substitute.\n'
-  printf '[MelodyFetch] Enter the Client ID issued for your authorized SoundCloud API application.\n'
-  read -r -s -p "SoundCloud API Client ID (press Enter to skip): " SOUNDCLOUD_CLIENT_ID </dev/tty
-  echo
-  if [[ -n "$SOUNDCLOUD_CLIENT_ID" ]]; then
-    sed -i '/^SOUNDCLOUD_CLIENT_ID=/d' "$ENV_FILE"
-    printf 'SOUNDCLOUD_CLIENT_ID=%s\n' "$SOUNDCLOUD_CLIENT_ID" >> "$ENV_FILE"
-    unset SOUNDCLOUD_CLIENT_ID
-    ok "SoundCloud API Client ID saved securely in the private .env file."
-  else
-    log "SoundCloud Client ID was skipped. YouTube will work normally; SoundCloud downloads remain unavailable until it is configured."
-  fi
-else
-  ok "Existing SoundCloud API Client ID preserved."
 fi
 
 chmod 600 "$ENV_FILE"
