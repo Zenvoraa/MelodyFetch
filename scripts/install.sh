@@ -49,7 +49,7 @@ trap 'rm -rf "$TMP"; if [[ -n "$BACKUP" ]]; then rm -f "$BACKUP"; fi' EXIT
 git clone --depth 1 "$REPO" "$TMP/repo"
 mkdir -p "$APP_DIR"
 if [[ -d "$APP_DIR" && -f "$APP_DIR/package.json" ]]; then
-  find "$APP_DIR" -mindepth 1 -maxdepth 1 ! -name '.env' ! -name 'downloads' ! -name 'data' -exec rm -rf {} +
+  find "$APP_DIR" -mindepth 1 -maxdepth 1 ! -name '.env' ! -name 'downloads' ! -name 'data' ! -name 'cookies.txt' -exec rm -rf {} +
 fi
 cp -a "$TMP/repo/." "$APP_DIR/"
 mkdir -p "$APP_DIR/downloads"
@@ -83,6 +83,40 @@ if ! grep -q '^ADMIN_CHAT_IDS=' "$ENV_FILE"; then
 fi
 if ! grep -q '^YOUTUBE_COOKIES_PATH=' "$ENV_FILE"; then
   printf 'YOUTUBE_COOKIES_PATH=\n' >> "$ENV_FILE"
+fi
+
+# YouTube may require an authenticated cookie file on datacenter VPS IPs.
+# Read it directly in this installer; never put cookie contents in command arguments or logs.
+read -r -p "Configure YouTube cookies now? [Y/n]: " COOKIE_CHOICE </dev/tty
+COOKIE_CHOICE="${COOKIE_CHOICE,,}"
+if [[ -z "$COOKIE_CHOICE" || "$COOKIE_CHOICE" == "y" || "$COOKIE_CHOICE" == "yes" ]]; then
+  COOKIE_TMP="$(mktemp)"
+  trap 'rm -rf "$TMP"; rm -f "${COOKIE_TMP:-}"; if [[ -n "$BACKUP" ]]; then rm -f "$BACKUP"; fi' EXIT
+  echo "Paste the complete Netscape cookies.txt content. Finish by entering END_COOKIES on its own line."
+  echo "Input is hidden while you paste. Do not paste your Telegram bot token here."
+  while IFS= read -r -s COOKIE_LINE </dev/tty; do
+    if [[ "$COOKIE_LINE" == "END_COOKIES" ]]; then break; fi
+    printf '%s\n' "$COOKIE_LINE" >> "$COOKIE_TMP"
+  done
+  if [[ -s "$COOKIE_TMP" ]] && awk -F '\\t' 'NF >= 7 && index($1, "youtube.com") > 0 {ok=1} END {exit !ok}' "$COOKIE_TMP"; then
+    install -o melodyfetch -g melodyfetch -m 600 "$COOKIE_TMP" "$APP_DIR/cookies.txt"
+    sed -i '/^YOUTUBE_COOKIES_PATH=/d' "$ENV_FILE"
+    printf 'YOUTUBE_COOKIES_PATH=%s/cookies.txt\n' "$APP_DIR" >> "$ENV_FILE"
+    log "YouTube cookies saved with restricted permissions."
+  else
+    rm -f "$COOKIE_TMP"
+    die "Cookie file was empty or did not contain a valid YouTube Netscape cookie row. Re-run the installer and paste a valid cookies.txt export."
+  fi
+else
+  if [[ -f "$APP_DIR/cookies.txt" ]]; then
+    sed -i '/^YOUTUBE_COOKIES_PATH=/d' "$ENV_FILE"
+    printf 'YOUTUBE_COOKIES_PATH=%s/cookies.txt\n' "$APP_DIR" >> "$ENV_FILE"
+    chown melodyfetch:melodyfetch "$APP_DIR/cookies.txt"
+    chmod 600 "$APP_DIR/cookies.txt"
+  else
+    sed -i '/^YOUTUBE_COOKIES_PATH=/d' "$ENV_FILE"
+    printf 'YOUTUBE_COOKIES_PATH=\n' >> "$ENV_FILE"
+  fi
 fi
 if ! grep -q '^SOUNDCLOUD_CLIENT_ID=' "$ENV_FILE"; then
   printf 'SOUNDCLOUD_CLIENT_ID=\n' >> "$ENV_FILE"
