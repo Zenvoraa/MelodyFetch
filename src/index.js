@@ -1,78 +1,225 @@
 require('dotenv').config();
 const { Telegraf, Markup } = require('telegraf');
+const fs = require('node:fs/promises');
 const path = require('node:path');
 const { downloadYouTube, downloadSoundCloud, assertSupportedUrl } = require('./downloader');
 
 const token = process.env.BOT_TOKEN;
-if (!token) { console.error('BOT_TOKEN is missing. Run the installer or configure .env.'); process.exit(1); }
+if (!token) { console.error('BOT_TOKEN is missing.'); process.exit(1); }
+const appDir = path.resolve(__dirname, '..');
+const dataDir = path.join(appDir, 'data');
+const settingsFile = path.join(dataDir, 'settings.json');
 const config = {
   downloadDir: path.resolve(process.env.DOWNLOAD_DIR || './downloads'),
   ytdlpPath: process.env.YTDLP_PATH || path.resolve('.venv/bin/yt-dlp'),
   maxFileSizeMb: Math.max(5, Math.min(49, Number(process.env.MAX_FILE_SIZE_MB || 49))),
   soundcloudClientId: process.env.SOUNDCLOUD_CLIENT_ID || ''
 };
-const admins = new Set((process.env.ADMIN_CHAT_IDS || '').split(',').map(x=>x.trim()).filter(Boolean));
+const admins = new Set((process.env.ADMIN_CHAT_IDS || '').split(',').map(x => x.trim()).filter(Boolean));
 const bot = new Telegraf(token);
 const busy = new Set();
 const maxConcurrentJobs = Math.max(1, Math.min(5, Number(process.env.MAX_CONCURRENT_JOBS || 2)));
-const lang = new Map();
-const platform = new Map();
-const pendingUrl = new Map();
-const quality = new Map();
-const texts = {
- fa:{welcome:'سلام! به MelodyFetch خوش اومدی. پلتفرم رو انتخاب کن:',yt:'یوتیوب',sc:'ساندکلاد',send:'حالا لینک رو بفرست.',quality:'کیفیت ویدیو رو انتخاب کن:',working:'در حال پردازش لینک مجاز شما…',bad:'لینک معتبر یوتیوب یا ساندکلاد بفرست.',fail:'پردازش انجام نشد:',busy:'یک درخواستت هنوز در حال پردازشه؛ کمی صبر کن.',done:'فایل آماده شد.',legal:'فقط محتوایی را دریافت کن که مالک آن هستی یا اجازه دانلودش را داری.'},
- en:{welcome:'Welcome to MelodyFetch. Choose a platform:',yt:'YouTube',sc:'SoundCloud',send:'Now send the link.',quality:'Choose video quality:',working:'Processing your authorized link…',bad:'Send a valid YouTube or SoundCloud URL.',fail:'Could not process:',busy:'You already have a job running. Please wait.',done:'Your file is ready.',legal:'Only download content you own or are authorized to download.'}
-};
-const t = ctx => texts[lang.get(ctx.chat.id) || process.env.DEFAULT_LANGUAGE || 'fa'];
-const menu = ctx => Markup.inlineKeyboard([[Markup.button.callback('▶️ YouTube','p_yt'),Markup.button.callback('☁️ SoundCloud','p_sc')],[Markup.button.callback('🇮🇷 فارسی','l_fa'),Markup.button.callback('🇬🇧 English','l_en')]]);
-bot.start(async ctx => { lang.set(ctx.chat.id, process.env.DEFAULT_LANGUAGE==='en'?'en':'fa'); await ctx.reply(t(ctx).welcome+'\n'+t(ctx).legal,menu(ctx)); });
-bot.command('language',ctx=>ctx.reply('Choose language / زبان را انتخاب کن:',Markup.inlineKeyboard([[Markup.button.callback('فارسی','l_fa'),Markup.button.callback('English','l_en')]])));
-bot.command('cancel',ctx=>{pendingUrl.delete(ctx.chat.id); platform.delete(ctx.chat.id); quality.delete(ctx.chat.id); return ctx.reply('Cancelled. / لغو شد.');});
-bot.command('status',ctx=>{
- if(!admins.has(String(ctx.chat.id))) return ctx.reply('Not authorized.');
- return ctx.reply('MelodyFetch is online. / ربات فعال است.');
-});
-bot.action(/^l_(fa|en)$/,async ctx=>{lang.set(ctx.chat.id,ctx.match[1]);await ctx.answerCbQuery();await ctx.reply(t(ctx).welcome,menu(ctx));});
-bot.action(/^p_(yt|sc)$/,async ctx=>{platform.set(ctx.chat.id,ctx.match[1]);quality.delete(ctx.chat.id);pendingUrl.delete(ctx.chat.id);await ctx.answerCbQuery();await ctx.reply(t(ctx).send);});
-bot.action(/^q_(240p|360p|480p|720p|1080p)$/,async ctx=>{quality.set(ctx.chat.id,ctx.match[1]);await ctx.answerCbQuery();await processLink(ctx,pendingUrl.get(ctx.chat.id));});
-async function processLink(ctx,url){
- if(!url) return;
- const id=String(ctx.chat.id);
- if(busy.has(id)) return ctx.reply(t(ctx).busy);
- if(busy.size >= maxConcurrentJobs) return ctx.reply('The bot is busy right now. Please try again shortly. / ربات در حال حاضر مشغول است؛ کمی بعد دوباره تلاش کن.');
- let safe, isYt;
- try {
-   safe=assertSupportedUrl(url);
-   const host=new URL(safe).hostname.replace(/^www\./,'');
-   isYt=['youtube.com','m.youtube.com','youtu.be','music.youtube.com'].includes(host);
- } catch { return ctx.reply(t(ctx).bad); }
- if(isYt && !quality.has(ctx.chat.id)){
-   pendingUrl.set(ctx.chat.id,safe);
-   return ctx.reply(t(ctx).quality,Markup.inlineKeyboard([['240p','360p','480p','720p','1080p'].map(q=>Markup.button.callback(q,'q_'+q))]));
- }
- busy.add(id);
- let result;
- try{
-   await ctx.reply(t(ctx).working);
-   result=isYt ? await downloadYouTube(safe,quality.get(ctx.chat.id)||'720p',config) : await downloadSoundCloud(safe,config);
-   await ctx.replyWithDocument({source:result.file,filename:path.basename(result.file)},{caption:t(ctx).done});
- }catch(e){await ctx.reply(t(ctx).fail+' '+String(e.message).slice(0,900));}
- finally{if(result) await result.cleanup().catch(()=>{});busy.delete(id);pendingUrl.delete(ctx.chat.id);quality.delete(ctx.chat.id);}
+const lang = new Map(), platform = new Map(), pendingUrl = new Map(), quality = new Map();
+let settings = { forceJoinEnabled: false, channels: [] };
+let settingsWrite = Promise.resolve();
+
+async function saveSettings() {
+  settingsWrite = settingsWrite.then(async () => {
+    await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
+    const temp = settingsFile + '.tmp';
+    await fs.writeFile(temp, JSON.stringify(settings, null, 2) + '\n', { mode: 0o600 });
+    await fs.rename(temp, settingsFile);
+  });
+  return settingsWrite;
 }
-bot.on('text',async ctx=>{
- const value=ctx.message.text.trim();
- if(value.startsWith('/')) return;
- const selected=platform.get(ctx.chat.id);
- if(!selected) return ctx.reply(t(ctx).welcome,menu(ctx));
- try{
-   const safe=assertSupportedUrl(value);
-   const host=new URL(safe).hostname.replace(/^www\./,'');
-   const isYt=['youtube.com','m.youtube.com','youtu.be','music.youtube.com'].includes(host);
-   if((selected==='yt'&&!isYt)||(selected==='sc'&&isYt)) return ctx.reply(t(ctx).bad);
-   await processLink(ctx,safe);
- }catch(e){return ctx.reply(t(ctx).bad);}
+async function loadSettings() {
+  await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
+  try {
+    const saved = JSON.parse(await fs.readFile(settingsFile, 'utf8'));
+    settings = { forceJoinEnabled: saved.forceJoinEnabled === true, channels: Array.isArray(saved.channels) ? saved.channels : [] };
+  } catch (e) {
+    if (e.code !== 'ENOENT') console.error('Settings read error:', e.message);
+    await saveSettings();
+  }
+}
+const isAdmin = ctx => admins.has(String(ctx.chat && ctx.chat.id)) || admins.has(String(ctx.from && ctx.from.id));
+const texts = {
+  fa: { welcome:'سلام! به MelodyFetch خوش اومدی. پلتفرم رو انتخاب کن:', yt:'یوتیوب', sc:'ساندکلاد', send:'حالا لینک رو بفرست.', quality:'کیفیت ویدیو رو انتخاب کن:', working:'در حال پردازش لینک مجاز شما…', bad:'لینک معتبر یوتیوب یا ساندکلاد بفرست.', fail:'پردازش انجام نشد:', busy:'یک درخواستت هنوز در حال پردازشه؛ کمی صبر کن.', done:'فایل آماده شد.', legal:'فقط محتوایی را دریافت کن که مالک آن هستی یا اجازه دانلودش را داری.', join:'برای استفاده از ربات، ابتدا در کانال‌های زیر عضو شو و سپس دکمه «بررسی عضویت» را بزن.', joined:'عضویت تأیید شد. حالا می‌توانی از ربات استفاده کنی.', notJoined:'هنوز عضویتت در همه کانال‌ها تأیید نشده. بعد از عضویت دوباره بررسی کن.' },
+  en: { welcome:'Welcome to MelodyFetch. Choose a platform:', yt:'YouTube', sc:'SoundCloud', send:'Now send the link.', quality:'Choose video quality:', working:'Processing your authorized link…', bad:'Send a valid YouTube or SoundCloud URL.', fail:'Could not process:', busy:'You already have a job running. Please wait.', done:'Your file is ready.', legal:'Only download content you own or are authorized to download.', join:'Join all channels below, then tap “Check membership” to use the bot.', joined:'Membership verified. You can now use the bot.', notJoined:'Membership in all required channels has not been verified yet. Join and try again.' }
+};
+const getLang = ctx => lang.get(ctx.chat.id) || (process.env.DEFAULT_LANGUAGE === 'en' ? 'en' : 'fa');
+const t = ctx => texts[getLang(ctx)];
+const menu = ctx => Markup.inlineKeyboard([
+  [Markup.button.callback('▶️ YouTube','p_yt'), Markup.button.callback('☁️ SoundCloud','p_sc')],
+  [Markup.button.callback('🇮🇷 فارسی','l_fa'), Markup.button.callback('🇬🇧 English','l_en')]
+]);
+function joinKeyboard() {
+  const rows = settings.channels.map(ch => [Markup.button.url(ch.title || ch.username || 'Join channel', ch.link)]);
+  rows.push([Markup.button.callback('✅ بررسی عضویت / Check membership', 'fj_check')]);
+  return Markup.inlineKeyboard(rows);
+}
+async function membershipStatus(ctx) {
+  for (const ch of settings.channels) {
+    try {
+      const m = await ctx.telegram.getChatMember(ch.id, ctx.from.id);
+      if (!['creator','administrator','member'].includes(m.status) && !(m.status === 'restricted' && m.is_member)) return false;
+    } catch (e) { console.error('Membership check failed for ' + ch.id + ': ' + e.message); return false; }
+  }
+  return true;
+}
+async function checkAccess(ctx) {
+  if (!settings.forceJoinEnabled || settings.channels.length === 0 || isAdmin(ctx)) return true;
+  return membershipStatus(ctx);
+}
+async function showJoinPrompt(ctx) { return ctx.reply(t(ctx).join, joinKeyboard()); }
+
+bot.use(async (ctx, next) => {
+  if (!ctx.from || !ctx.chat || ctx.chat.type !== 'private') return next();
+  if (!settings.forceJoinEnabled || settings.channels.length === 0 || isAdmin(ctx)) return next();
+  if (ctx.callbackQuery && ctx.callbackQuery.data === 'fj_check') return next();
+  if (ctx.message && ctx.message.text && ctx.message.text.startsWith('/start')) return next();
+  if (!(await checkAccess(ctx))) { await showJoinPrompt(ctx); return; }
+  return next();
 });
-bot.catch(err=>console.error('Telegram bot error:',err.message));
-bot.launch().then(()=>console.log('MelodyFetch is running.'));
-process.once('SIGINT',()=>bot.stop('SIGINT'));
-process.once('SIGTERM',()=>bot.stop('SIGTERM'));
+
+bot.start(async ctx => {
+  lang.set(ctx.chat.id, process.env.DEFAULT_LANGUAGE === 'en' ? 'en' : 'fa');
+  if (!(await checkAccess(ctx))) return showJoinPrompt(ctx);
+  return ctx.reply(t(ctx).welcome + '\n' + t(ctx).legal, menu(ctx));
+});
+bot.command('language', ctx => ctx.reply('Choose language / زبان را انتخاب کن:', Markup.inlineKeyboard([
+  [Markup.button.callback('فارسی','l_fa'), Markup.button.callback('English','l_en')]
+])));
+bot.command('cancel', ctx => {
+  pendingUrl.delete(ctx.chat.id); platform.delete(ctx.chat.id); quality.delete(ctx.chat.id);
+  return ctx.reply('Cancelled. / لغو شد.');
+});
+bot.command('status', ctx => isAdmin(ctx) ? ctx.reply('MelodyFetch is online. / ربات فعال است.') : ctx.reply('Not authorized.'));
+
+function adminKeyboard() {
+  return Markup.inlineKeyboard([
+    [Markup.button.callback('🔛 Enable force join','adm_fj_on')],
+    [Markup.button.callback('🔕 Disable force join','adm_fj_off')],
+    [Markup.button.callback('📋 List channels','adm_fj_list')]
+  ]);
+}
+bot.command('admin', ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
+  return ctx.reply('Admin panel / پنل مدیریت\nForce join: ' + (settings.forceJoinEnabled ? 'ENABLED' : 'DISABLED') +
+    '\nChannels: ' + settings.channels.length +
+    '\n\nCommands:\n/addchannel @channelusername\n/removechannel @channelusername\n/channels\n/forcejoin_on\n/forcejoin_off', adminKeyboard());
+});
+bot.command('forcejoin_on', async ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
+  if (!settings.channels.length) return ctx.reply('ابتدا حداقل یک کانال با /addchannel اضافه کن.');
+  settings.forceJoinEnabled = true; await saveSettings();
+  return ctx.reply('عضویت اجباری فعال شد. / Force join enabled.');
+});
+bot.command('forcejoin_off', async ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
+  settings.forceJoinEnabled = false; await saveSettings();
+  return ctx.reply('عضویت اجباری غیرفعال شد. / Force join disabled.');
+});
+bot.command('channels', ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
+  return ctx.reply(settings.channels.length ? settings.channels.map((ch,i) => (i+1) + '. ' + ch.title + ' (' + (ch.username || ch.id) + ')').join('\n') : 'هیچ کانالی ثبت نشده است.');
+});
+bot.command('addchannel', async ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
+  const ref = (ctx.message.text.split(/\s+/)[1] || '').trim();
+  if (!/^@[A-Za-z0-9_]{5,}$/.test(ref)) return ctx.reply('فرمت صحیح: /addchannel @channelusername\nربات را ابتدا در کانال ادمین کن.');
+  try {
+    const chat = await ctx.telegram.getChat(ref);
+    const me = await ctx.telegram.getMe();
+    const botMember = await ctx.telegram.getChatMember(chat.id, me.id);
+    if (botMember.status !== 'administrator' && botMember.status !== 'creator') return ctx.reply('ربات باید در این کانال ادمین باشد.');
+    const username = '@' + (chat.username || ref.slice(1));
+    const link = chat.username ? 'https://t.me/' + chat.username : chat.invite_link;
+    if (!link) return ctx.reply('لینک کانال در دسترس نیست؛ از کانال عمومی استفاده کن.');
+    if (settings.channels.some(ch => String(ch.id) === String(chat.id))) return ctx.reply('این کانال قبلاً اضافه شده است.');
+    settings.channels.push({ id:chat.id, title:chat.title || username, username, link });
+    await saveSettings();
+    return ctx.reply('کانال ' + (chat.title || username) + ' اضافه شد.');
+  } catch (e) {
+    return ctx.reply('نتوانستم کانال را اضافه کنم. کانال باید عمومی باشد و ربات در آن ادمین شده باشد.\n' + e.message.slice(0,250));
+  }
+});
+bot.command('removechannel', async ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
+  const target = (ctx.message.text.split(/\s+/)[1] || '').trim().replace(/^@/,'').toLowerCase();
+  if (!target) return ctx.reply('فرمت صحیح: /removechannel @channelusername');
+  const before = settings.channels.length;
+  settings.channels = settings.channels.filter(ch => String(ch.id) !== target && String(ch.username || '').replace(/^@/,'').toLowerCase() !== target);
+  if (settings.channels.length === before) return ctx.reply('کانال پیدا نشد.');
+  await saveSettings(); return ctx.reply('کانال حذف شد.');
+});
+bot.action(/^adm_fj_(on|off|list)$/, async ctx => {
+  if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; }
+  await ctx.answerCbQuery();
+  if (ctx.match[1] === 'on') {
+    if (!settings.channels.length) return ctx.reply('ابتدا حداقل یک کانال اضافه کن: /addchannel @channelusername');
+    settings.forceJoinEnabled = true; await saveSettings(); return ctx.reply('عضویت اجباری فعال شد.');
+  }
+  if (ctx.match[1] === 'off') { settings.forceJoinEnabled = false; await saveSettings(); return ctx.reply('عضویت اجباری غیرفعال شد.'); }
+  return ctx.reply(settings.channels.length ? settings.channels.map((ch,i) => (i+1) + '. ' + ch.title + ' (' + (ch.username || ch.id) + ')').join('\n') : 'هیچ کانالی ثبت نشده است.');
+});
+bot.action('fj_check', async ctx => {
+  await ctx.answerCbQuery();
+  if (await checkAccess(ctx)) return ctx.reply(t(ctx).joined, menu(ctx));
+  await ctx.reply(t(ctx).notJoined); return showJoinPrompt(ctx);
+});
+bot.action(/^l_(fa|en)$/, async ctx => { lang.set(ctx.chat.id,ctx.match[1]); await ctx.answerCbQuery(); return ctx.reply(t(ctx).welcome,menu(ctx)); });
+bot.action(/^p_(yt|sc)$/, async ctx => {
+  platform.set(ctx.chat.id,ctx.match[1]); quality.delete(ctx.chat.id); pendingUrl.delete(ctx.chat.id);
+  await ctx.answerCbQuery(); return ctx.reply(t(ctx).send);
+});
+bot.action(/^q_(240p|360p|480p|720p|1080p)$/, async ctx => {
+  quality.set(ctx.chat.id,ctx.match[1]); await ctx.answerCbQuery(); return processLink(ctx,pendingUrl.get(ctx.chat.id));
+});
+
+async function processLink(ctx,url) {
+  if (!url) return;
+  const id = String(ctx.chat.id);
+  if (busy.has(id)) return ctx.reply(t(ctx).busy);
+  if (busy.size >= maxConcurrentJobs) return ctx.reply('The bot is busy right now. Please try again shortly. / ربات در حال حاضر مشغول است؛ کمی بعد دوباره تلاش کن.');
+  let safe, isYt;
+  try {
+    safe = assertSupportedUrl(url);
+    const host = new URL(safe).hostname.replace(/^www\./,'');
+    isYt = ['youtube.com','m.youtube.com','youtu.be','music.youtube.com'].includes(host);
+  } catch { return ctx.reply(t(ctx).bad); }
+  if (isYt && !quality.has(ctx.chat.id)) {
+    pendingUrl.set(ctx.chat.id,safe);
+    return ctx.reply(t(ctx).quality,Markup.inlineKeyboard([['240p','360p','480p','720p','1080p'].map(q => Markup.button.callback(q,'q_'+q))]));
+  }
+  busy.add(id);
+  let result;
+  try {
+    await ctx.reply(t(ctx).working);
+    result = isYt ? await downloadYouTube(safe,quality.get(ctx.chat.id) || '720p',config) : await downloadSoundCloud(safe,config);
+    await ctx.replyWithDocument({source:result.file,filename:path.basename(result.file)},{caption:t(ctx).done});
+  } catch (e) { await ctx.reply(t(ctx).fail + ' ' + String(e.message).slice(0,900)); }
+  finally {
+    if (result) await result.cleanup().catch(() => {});
+    busy.delete(id); pendingUrl.delete(ctx.chat.id); quality.delete(ctx.chat.id);
+  }
+}
+bot.on('text', async ctx => {
+  const value = ctx.message.text.trim();
+  if (value.startsWith('/')) return;
+  const selected = platform.get(ctx.chat.id);
+  if (!selected) return ctx.reply(t(ctx).welcome,menu(ctx));
+  try {
+    const safe = assertSupportedUrl(value);
+    const host = new URL(safe).hostname.replace(/^www\./,'');
+    const isYt = ['youtube.com','m.youtube.com','youtu.be','music.youtube.com'].includes(host);
+    if ((selected === 'yt' && !isYt) || (selected === 'sc' && isYt)) return ctx.reply(t(ctx).bad);
+    return processLink(ctx,safe);
+  } catch { return ctx.reply(t(ctx).bad); }
+});
+bot.catch(err => console.error('Telegram bot error:',err.message));
+loadSettings().then(() => bot.launch().then(() => console.log('MelodyFetch is running.'))).catch(error => {
+  console.error('Could not initialize bot settings:',error); process.exit(1);
+});
+process.once('SIGINT',() => bot.stop('SIGINT'));
+process.once('SIGTERM',() => bot.stop('SIGTERM'));
