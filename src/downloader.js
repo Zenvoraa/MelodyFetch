@@ -102,7 +102,7 @@ async function downloadYouTube(url, quality, config) {
 
 function buildSoundCloudArgs(url, config, output) {
   const safeUrl = assertSupportedUrl(url);
-  const host = new URL(safeUrl).hostname.toLowerCase().replace(/^www\\./, '');
+  const host = new URL(safeUrl).hostname.toLowerCase().replace(/^www\./, '');
   if (!['soundcloud.com', 'm.soundcloud.com'].includes(host)) throw new Error('Please send a SoundCloud track URL.');
   return ['--no-playlist','--no-warnings','--restrict-filenames','--max-filesize',String(config.maxFileSizeMb)+'M','-f','bestaudio/best','--print','after_move:%(title)s','-o',output,safeUrl];
 }
@@ -132,8 +132,8 @@ async function downloadSoundCloud(url, config) {
     await fs.rm(file, { force: true });
     throw new Error('File exceeds configured Telegram limit (' + config.maxFileSizeMb + ' MB).');
   }
-  const title = processResult.stdout.trim().split(/\\r?\\n/).filter(Boolean).at(-1) || path.basename(file, path.extname(file));
-  const caption = '🎵 ' + title.slice(0, 700) + '\\n☁️ SoundCloud\\n📦 حجم فایل: ' + formatFileSize(stat.size);
+  const title = processResult.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1) || path.basename(file, path.extname(file));
+  const caption = '🎵 ' + title.slice(0, 700) + '\n☁️ SoundCloud\n📦 حجم فایل: ' + formatFileSize(stat.size);
   return { file, title, caption, cleanup: () => fs.rm(file, { force: true }) };
 }
 
