@@ -34,11 +34,11 @@ COMMIT="$(git rev-parse --short HEAD)"
 ok "Source updated to commit $COMMIT."
 
 log "Updating Node.js dependencies."
-npm install --omit=dev
+npm install --omit=dev --cache "$APP_DIR/.npm-cache"
 ok "Node.js dependencies updated."
 
 log "Updating yt-dlp in the project virtual environment."
-"$APP_DIR/.venv/bin/pip" install --upgrade yt-dlp
+"$APP_DIR/.venv/bin/pip" install --no-cache-dir --upgrade yt-dlp
 "$APP_DIR/.venv/bin/yt-dlp" --version
 ok "yt-dlp updated."
 
