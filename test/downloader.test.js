@@ -61,7 +61,7 @@ test('allows cookies only after an explicit opt-in', () => {
 
 test('maps missing cookie files to an actionable message', () => {
   const message = getYouTubeErrorMessage(new Error('Could not find cookie file'), true);
-  assert.match(message, /فایل کوکی YouTube/);
+  assert.match(message, /فایل کوکی اختیاری YouTube/);
 });
 
 test('does not mislabel unrelated YouTube failures as expired cookies', () => {
