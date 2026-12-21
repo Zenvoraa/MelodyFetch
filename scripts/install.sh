@@ -55,7 +55,7 @@ fi
 node --version
 npm --version
 python3 --version
-ffmpeg -version | head -n 1
+ffmpeg -version | sed -n '1p'
 
 dpkg-query -W -f='${db:Status-Status} ${binary:Package}\n' 2>/dev/null | awk '$1=="installed"{print $2}' | sort -u > "$AFTER_PACKAGES"
 comm -13 "$BEFORE_PACKAGES" "$AFTER_PACKAGES" >> "$PACKAGE_MANIFEST"
