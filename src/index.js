@@ -13,8 +13,7 @@ const config = {
   downloadDir: path.resolve(process.env.DOWNLOAD_DIR || './downloads'),
   ytdlpPath: process.env.YTDLP_PATH || path.resolve(process.platform === 'win32' ? '.venv/Scripts/yt-dlp.exe' : '.venv/bin/yt-dlp'),
   youtubeCookiesPath: process.env.YOUTUBE_COOKIES_PATH ? path.resolve(process.env.YOUTUBE_COOKIES_PATH) : '',
-  maxFileSizeMb: Math.max(5, Math.min(49, Number(process.env.MAX_FILE_SIZE_MB || 49))),
-  soundcloudClientId: process.env.SOUNDCLOUD_CLIENT_ID || ''
+  maxFileSizeMb: Math.max(5, Math.min(49, Number(process.env.MAX_FILE_SIZE_MB || 49)))
 };
 const admins = new Set((process.env.ADMIN_CHAT_IDS || '').split(',').map(x => x.trim()).filter(Boolean));
 const bot = new Telegraf(token);
