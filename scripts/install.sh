@@ -39,22 +39,33 @@ cd "$APP_DIR"
 npm install --omit=dev
 if [[ -n "$BACKUP" ]]; then cp "$BACKUP" "$ENV_FILE"; fi
 if [[ ! -f "$ENV_FILE" ]]; then
-  read -r -s -p "Telegram Bot Token (from @BotFather): " BOT_TOKEN; echo
-  [[ -n "$BOT_TOKEN" ]] || die "BOT_TOKEN cannot be empty."
-  read -r -p "Admin Chat ID(s), comma-separated (optional): " ADMIN_CHAT_IDS
-  read -r -p "SoundCloud API Client ID (optional): " SOUNDCLOUD_CLIENT_ID
   cat > "$ENV_FILE" <<EOF
-BOT_TOKEN=$BOT_TOKEN
-ADMIN_CHAT_IDS=$ADMIN_CHAT_IDS
+ADMIN_CHAT_IDS=
 DEFAULT_LANGUAGE=fa
 MAX_FILE_SIZE_MB=49
 MAX_CONCURRENT_JOBS=2
 DOWNLOAD_DIR=$APP_DIR/downloads
 YTDLP_PATH=$APP_DIR/.venv/bin/yt-dlp
-SOUNDCLOUD_CLIENT_ID=$SOUNDCLOUD_CLIENT_ID
+SOUNDCLOUD_CLIENT_ID=
 EOF
-  chmod 600 "$ENV_FILE"
 fi
+if ! grep -q '^BOT_TOKEN=.' "$ENV_FILE"; then
+  read -r -s -p "Telegram Bot Token (from @BotFather): " BOT_TOKEN; echo
+  [[ -n "$BOT_TOKEN" ]] || die "BOT_TOKEN cannot be empty."
+  if grep -q '^BOT_TOKEN=' "$ENV_FILE"; then
+    sed -i '/^BOT_TOKEN=/d' "$ENV_FILE"
+  fi
+  printf 'BOT_TOKEN=%s\n' "$BOT_TOKEN" >> "$ENV_FILE"
+fi
+if ! grep -q '^ADMIN_CHAT_IDS=' "$ENV_FILE"; then
+  read -r -p "Admin Chat ID(s), comma-separated (optional): " ADMIN_CHAT_IDS
+  printf 'ADMIN_CHAT_IDS=%s\n' "$ADMIN_CHAT_IDS" >> "$ENV_FILE"
+fi
+if ! grep -q '^SOUNDCLOUD_CLIENT_ID=' "$ENV_FILE"; then
+  read -r -p "SoundCloud API Client ID (optional): " SOUNDCLOUD_CLIENT_ID
+  printf 'SOUNDCLOUD_CLIENT_ID=%s\n' "$SOUNDCLOUD_CLIENT_ID" >> "$ENV_FILE"
+fi
+chmod 600 "$ENV_FILE"
 chown -R melodyfetch:melodyfetch "$APP_DIR"
 chmod 600 "$ENV_FILE"
 cat > "/etc/systemd/system/$SERVICE.service" <<EOF
