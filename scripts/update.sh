@@ -9,7 +9,7 @@ ENV_BACKUP=""
 log(){ printf '\n[MelodyFetch][INFO] %s\n' "$*"; }
 ok(){ printf '[MelodyFetch][ OK ] %s\n' "$*"; }
 die(){ printf '\n[MelodyFetch][FAIL] %s\n' "$*" >&2; exit 1; }
-cleanup(){ [[ -n "$ENV_BACKUP" ]] && rm -f "$ENV_BACKUP"; }
+cleanup(){ if [[ -n "$ENV_BACKUP" ]]; then rm -f "$ENV_BACKUP"; fi; }
 on_error(){
   local code=$?
   printf '\n[MelodyFetch][FAIL] Update failed (exit %s). Success is NOT claimed.\n' "$code" >&2
