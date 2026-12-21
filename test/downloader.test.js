@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage } = require('../src/downloader');
+const { assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError } = require('../src/downloader');
 
 test('accepts supported YouTube and SoundCloud URLs', () => {
   assert.match(assertSupportedUrl('https://youtu.be/abc123'), /youtu\.be/);
@@ -23,27 +23,40 @@ test('YouTube arguments enable Node JS runtime and official EJS remote component
   assert.ok(args.includes('node'));
   assert.ok(args.includes('--remote-components'));
   assert.ok(args.includes('ejs:github'));
+  assert.ok(args.includes('--extractor-args'));
+  assert.ok(args.includes('youtube:player-client=mweb,web_safari'));
   assert.ok(args.includes('--print'));
   assert.ok(args.includes('after_move:%(title)s'));
   assert.ok(args.includes('bestvideo[height<=1080]+bestaudio/best[height<=1080]/best'));
 });
 
-test('YouTube cookies are optional and only added when configured', () => {
+test('YouTube cookies stay disabled by default even when an old path exists', () => {
   const args = buildYouTubeArgs('https://youtu.be/abc123', '240p', {
     maxFileSizeMb: 49,
     youtubeCookiesPath: 'C:/MelodyFetch/cookies.txt'
   }, 'downloads/test.%(ext)s');
 
-  const index = args.indexOf('--cookies');
-  assert.notEqual(index, -1);
-  assert.equal(args[index + 1], 'C:/MelodyFetch/cookies.txt');
+  assert.equal(args.includes('--cookies'), false);
   assert.ok(args.includes('bestvideo[height<=240]+bestaudio/best[height<=240]/best'));
 });
 
-test('maps YouTube rejected or expired cookie errors to clear Persian guidance', () => {
-  const message = getYouTubeErrorMessage(new Error("Sign in to confirm you're not a bot"), true);
-  assert.match(message, /پذیرفته نشد یا منقضی شده است/);
-  assert.match(message, /کوکی تازه/);
+test('maps YouTube login or bot-check restrictions without claiming the cookie expired', () => {
+  const error = new Error("Sign in to confirm you're not a bot");
+  const message = getYouTubeErrorMessage(error, true);
+  assert.equal(isYouTubeAuthError(error), true);
+  assert.match(message, /محدودیت دسترسی/);
+  assert.doesNotMatch(message, /کوکی تازه|منقضی شده است/);
+});
+
+test('allows cookies only after an explicit opt-in', () => {
+  const args = buildYouTubeArgs('https://youtu.be/abc123', '720p', {
+    maxFileSizeMb: 49,
+    youtubeCookiesPath: '/opt/melodyfetch/cookies.txt',
+    youtubeUseCookies: true
+  }, 'downloads/test.%(ext)s');
+  const index = args.indexOf('--cookies');
+  assert.notEqual(index, -1);
+  assert.equal(args[index + 1], '/opt/melodyfetch/cookies.txt');
 });
 
 test('maps missing cookie files to an actionable message', () => {
