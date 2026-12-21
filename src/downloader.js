@@ -100,32 +100,41 @@ async function downloadYouTube(url, quality, config) {
   return { file, title, caption, cleanup: () => fs.rm(file,{force:true}) };
 }
 
+function buildSoundCloudArgs(url, config, output) {
+  const safeUrl = assertSupportedUrl(url);
+  const host = new URL(safeUrl).hostname.toLowerCase().replace(/^www\\./, '');
+  if (!['soundcloud.com', 'm.soundcloud.com'].includes(host)) throw new Error('Please send a SoundCloud track URL.');
+  return ['--no-playlist','--no-warnings','--restrict-filenames','--max-filesize',String(config.maxFileSizeMb)+'M','-f','bestaudio/best','--print','after_move:%(title)s','-o',output,safeUrl];
+}
+
 async function downloadSoundCloud(url, config) {
   const safeUrl = assertSupportedUrl(url);
-  if (!config.soundcloudClientId) throw new Error('SoundCloud API Client ID is not configured. Ask the server administrator to set SOUNDCLOUD_CLIENT_ID.');
-  const endpoint = new URL('https://api-v2.soundcloud.com/resolve');
-  endpoint.searchParams.set('url', safeUrl);
-  endpoint.searchParams.set('client_id', config.soundcloudClientId);
-  const response = await fetch(endpoint, {headers:{'accept':'application/json'}, signal:AbortSignal.timeout(20000)});
-  if (!response.ok) throw new Error(`SoundCloud API error: HTTP ${response.status}`);
-  const track = await response.json();
-  if (!track || track.kind !== 'track') throw new Error('The SoundCloud URL did not resolve to a track.');
-  if (!track.downloadable || !track.download_url) {
-    throw new Error('This track is not marked downloadable by its creator/API. MelodyFetch will not extract or bypass its stream.');
-  }
-  const downloadUrl = new URL(track.download_url);
-  downloadUrl.searchParams.set('client_id', config.soundcloudClientId);
-  const media = await fetch(downloadUrl, {redirect:'follow', signal:AbortSignal.timeout(120000)});
-  if (!media.ok || !media.body) throw new Error(`SoundCloud download failed: HTTP ${media.status}`);
   const dir = path.resolve(config.downloadDir);
-  await fs.mkdir(dir,{recursive:true,mode:'0o700'});
-  const file = path.join(dir, `${crypto.randomUUID()}.mp3`);
-  const buffer = Buffer.from(await media.arrayBuffer());
-  if (buffer.length > config.maxFileSizeMb * 1024 * 1024) throw new Error(`File exceeds configured limit (${config.maxFileSizeMb} MB).`);
-  await fs.writeFile(file,buffer,{mode:0o600});
-  const title = track.title || 'SoundCloud track';
-  const caption = `🎵 ${title.slice(0, 700)}\n☁️ SoundCloud\n📦 حجم فایل: ${formatFileSize(buffer.length)}`;
-  return {file,title,caption,cleanup:()=>fs.rm(file,{force:true})};
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+  const id = crypto.randomUUID();
+  const output = path.join(dir, id + '.%(ext)s');
+  const args = buildSoundCloudArgs(safeUrl, config, output);
+  let processResult;
+  try {
+    processResult = await run(config.ytdlpPath, args, 600000);
+  } catch (error) {
+    const detail = String(error && error.message || error || '');
+    if (/private|not available|unavailable|404|403|login|sign in|geo.?restrict|not.*downloadable/i.test(detail)) {
+      throw new Error('این ترک از طریق دسترسی عمومی قابل دریافت نیست؛ ممکن است خصوصی، حذف‌شده یا محدود به حساب/منطقه باشد. MelodyFetch محدودیت دسترسی را دور نمی‌زند.');
+    }
+    throw new Error('SoundCloud download failed: ' + detail.slice(-1000));
+  }
+  const candidates = (await fs.readdir(dir)).filter(n => n.startsWith(id + '.') && !n.endsWith('.part'));
+  if (!candidates.length) throw new Error('SoundCloud download completed but no output file was found.');
+  const file = path.join(dir, candidates[0]);
+  const stat = await fs.stat(file);
+  if (stat.size > config.maxFileSizeMb * 1024 * 1024) {
+    await fs.rm(file, { force: true });
+    throw new Error('File exceeds configured Telegram limit (' + config.maxFileSizeMb + ' MB).');
+  }
+  const title = processResult.stdout.trim().split(/\\r?\\n/).filter(Boolean).at(-1) || path.basename(file, path.extname(file));
+  const caption = '🎵 ' + title.slice(0, 700) + '\\n☁️ SoundCloud\\n📦 حجم فایل: ' + formatFileSize(stat.size);
+  return { file, title, caption, cleanup: () => fs.rm(file, { force: true }) };
 }
 
 module.exports = { downloadYouTube, downloadSoundCloud, assertSupportedUrl, buildYouTubeArgs, getYouTubeErrorMessage };
