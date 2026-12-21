@@ -59,13 +59,35 @@ find /etc/apt/sources.list.d /etc/apt/keyrings /etc/apt/trusted.gpg.d /usr/share
 find /var/cache/apt/archives -maxdepth 1 -type f -name "*.deb" -print 2>/dev/null | sort -u > "$BEFORE_ARCHIVES" || true
 dpkg-query -W -f='${db:Status-Status} ${binary:Package}\n' 2>/dev/null | awk '$1=="installed"{print $2}' | sort -u > "$BEFORE_PACKAGES"
 
+record_new_apt_packages(){
+  dpkg-query -W -f='${db:Status-Status} ${binary:Package}\\n' 2>/dev/null | awk '$1=="installed"{print $2}' | sort -u > "$AFTER_PACKAGES"
+  comm -13 "$BEFORE_PACKAGES" "$AFTER_PACKAGES" >> "$PACKAGE_MANIFEST"
+  touch "$PACKAGE_MANIFEST"
+  sort -u -o "$PACKAGE_MANIFEST" "$PACKAGE_MANIFEST"
+}
+
+record_new_apt_files(){
+  find /etc/apt/sources.list.d /etc/apt/keyrings /etc/apt/trusted.gpg.d /usr/share/keyrings -maxdepth 1 -type f -print 2>/dev/null | sort -u > "$AFTER_SOURCES" || true
+  comm -13 "$BEFORE_SOURCES" "$AFTER_SOURCES" >> "$SOURCE_MANIFEST"
+  touch "$SOURCE_MANIFEST"
+  sort -u -o "$SOURCE_MANIFEST" "$SOURCE_MANIFEST"
+  find /var/cache/apt/archives -maxdepth 1 -type f -name "*.deb" -print 2>/dev/null | sort -u > "$AFTER_ARCHIVES" || true
+  comm -13 "$BEFORE_ARCHIVES" "$AFTER_ARCHIVES" >> "$ARCHIVE_MANIFEST"
+  touch "$ARCHIVE_MANIFEST"
+  sort -u -o "$ARCHIVE_MANIFEST" "$ARCHIVE_MANIFEST"
+}
+
 export DEBIAN_FRONTEND=noninteractive
 log "Installing/checking system prerequisites (APT, Node.js, Python, FFmpeg, Git)."
 apt-get update
 apt-get -o "Dir::Cache::archives=$APT_CACHE_TMP" -o "Dir::Cache::archives::partial=$APT_CACHE_TMP/partial" install -y ca-certificates curl git python3 python3-venv ffmpeg
+record_new_apt_packages
+record_new_apt_files
 if ! command -v node >/dev/null 2>&1 || [[ "$(node -p 'Number(process.versions.node.split(".")[0])')" -lt 20 ]]; then
   curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
   apt-get -o "Dir::Cache::archives=$APT_CACHE_TMP" -o "Dir::Cache::archives::partial=$APT_CACHE_TMP/partial" install -y nodejs
+  record_new_apt_packages
+  record_new_apt_files
 fi
 rm -rf "$APT_CACHE_TMP"
 APT_CACHE_TMP=""
@@ -74,16 +96,8 @@ npm --version
 python3 --version
 ffmpeg -version | sed -n '1p'
 
-dpkg-query -W -f='${db:Status-Status} ${binary:Package}\n' 2>/dev/null | awk '$1=="installed"{print $2}' | sort -u > "$AFTER_PACKAGES"
-comm -13 "$BEFORE_PACKAGES" "$AFTER_PACKAGES" >> "$PACKAGE_MANIFEST"
-touch "$PACKAGE_MANIFEST"
-sort -u -o "$PACKAGE_MANIFEST" "$PACKAGE_MANIFEST"
-find /etc/apt/sources.list.d /etc/apt/keyrings /etc/apt/trusted.gpg.d /usr/share/keyrings -maxdepth 1 -type f -print 2>/dev/null | sort -u > "$AFTER_SOURCES" || true
-comm -13 "$BEFORE_SOURCES" "$AFTER_SOURCES" >> "$SOURCE_MANIFEST"
-find /var/cache/apt/archives -maxdepth 1 -type f -name "*.deb" -print 2>/dev/null | sort -u > "$AFTER_ARCHIVES" || true
-comm -13 "$BEFORE_ARCHIVES" "$AFTER_ARCHIVES" >> "$ARCHIVE_MANIFEST"
-touch "$SOURCE_MANIFEST"
-sort -u -o "$SOURCE_MANIFEST" "$SOURCE_MANIFEST"
+record_new_apt_packages
+record_new_apt_files
 NEW_APT_PACKAGES="$(comm -13 "$BEFORE_PACKAGES" "$AFTER_PACKAGES" || true)"
 NEW_APT_COUNT="$(printf '%s\n' "$NEW_APT_PACKAGES" | awk 'NF{n++} END{print n+0}')"
 rm -f "$BEFORE_PACKAGES" "$AFTER_PACKAGES" "$BEFORE_SOURCES" "$AFTER_SOURCES" "$BEFORE_ARCHIVES" "$AFTER_ARCHIVES"
