@@ -10,7 +10,6 @@ systemctl disable --now "$SERVICE" 2>/dev/null || true
 rm -f "/etc/systemd/system/$SERVICE.service"
 systemctl daemon-reload
 systemctl reset-failed "$SERVICE" 2>/dev/null || true
-rm -f /usr/local/bin/yt-dlp
 rm -rf "$APP_DIR"
 if id melodyfetch >/dev/null 2>&1; then userdel melodyfetch 2>/dev/null || true; fi
 echo "MelodyFetch application, configuration, virtual environment and downloads removed."
