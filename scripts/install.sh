@@ -60,7 +60,7 @@ find /var/cache/apt/archives -maxdepth 1 -type f -name "*.deb" -print 2>/dev/nul
 dpkg-query -W -f='${db:Status-Status} ${binary:Package}\n' 2>/dev/null | awk '$1=="installed"{print $2}' | sort -u > "$BEFORE_PACKAGES"
 
 record_new_apt_packages(){
-  dpkg-query -W -f='${db:Status-Status} ${binary:Package}\\n' 2>/dev/null | awk '$1=="installed"{print $2}' | sort -u > "$AFTER_PACKAGES"
+  dpkg-query -W -f='${db:Status-Status} ${binary:Package}\n' 2>/dev/null | awk '$1=="installed"{print $2}' | sort -u > "$AFTER_PACKAGES"
   comm -13 "$BEFORE_PACKAGES" "$AFTER_PACKAGES" >> "$PACKAGE_MANIFEST"
   touch "$PACKAGE_MANIFEST"
   sort -u -o "$PACKAGE_MANIFEST" "$PACKAGE_MANIFEST"
