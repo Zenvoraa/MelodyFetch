@@ -65,9 +65,13 @@ find /etc/apt/sources.list.d /etc/apt/keyrings -maxdepth 1 -type f -print 2>/dev
 comm -13 "$BEFORE_SOURCES" "$AFTER_SOURCES" >> "$SOURCE_MANIFEST"
 touch "$SOURCE_MANIFEST"
 sort -u -o "$SOURCE_MANIFEST" "$SOURCE_MANIFEST"
-NEW_APT_COUNT="$(comm -13 "$BEFORE_PACKAGES" "$AFTER_PACKAGES" | wc -l | tr -d ' ')"
+NEW_APT_PACKAGES="$(comm -13 "$BEFORE_PACKAGES" "$AFTER_PACKAGES" || true)"
+NEW_APT_COUNT="$(printf '%s\n' "$NEW_APT_PACKAGES" | awk 'NF{n++} END{print n+0}')"
 rm -f "$BEFORE_PACKAGES" "$AFTER_PACKAGES" "$BEFORE_SOURCES" "$AFTER_SOURCES"
 ok "System prerequisites checked. Newly installed APT packages recorded this run: $NEW_APT_COUNT."
+if [[ -n "$NEW_APT_PACKAGES" ]]; then
+  while IFS= read -r pkg; do [[ -n "$pkg" ]] && printf '  [TRACKED FOR POSSIBLE UNINSTALL] %s\n' "$pkg"; done <<< "$NEW_APT_PACKAGES"
+fi
 
 if systemctl is-active --quiet "$SERVICE"; then
   log "Stopping the existing MelodyFetch service."
