@@ -47,6 +47,8 @@ MAX_FILE_SIZE_MB=49
 MAX_CONCURRENT_JOBS=2
 DOWNLOAD_DIR=$APP_DIR/downloads
 YTDLP_PATH=$APP_DIR/.venv/bin/yt-dlp
+YOUTUBE_COOKIES_PATH=
+SOUNDCLOUD_CLIENT_ID=
 EOF
 fi
 if ! grep -q '^BOT_TOKEN=.' "$ENV_FILE"; then
@@ -61,9 +63,11 @@ if ! grep -q '^ADMIN_CHAT_IDS=' "$ENV_FILE"; then
   read -r -p "Admin Chat ID(s), comma-separated (optional): " ADMIN_CHAT_IDS </dev/tty
   printf 'ADMIN_CHAT_IDS=%s\n' "$ADMIN_CHAT_IDS" >> "$ENV_FILE"
 fi
+if ! grep -q '^YOUTUBE_COOKIES_PATH=' "$ENV_FILE"; then
+  printf 'YOUTUBE_COOKIES_PATH=\n' >> "$ENV_FILE"
+fi
 if ! grep -q '^SOUNDCLOUD_CLIENT_ID=' "$ENV_FILE"; then
-  read -r -p "SoundCloud API Client ID (optional): " SOUNDCLOUD_CLIENT_ID </dev/tty
-  printf 'SOUNDCLOUD_CLIENT_ID=%s\n' "$SOUNDCLOUD_CLIENT_ID" >> "$ENV_FILE"
+  printf 'SOUNDCLOUD_CLIENT_ID=\n' >> "$ENV_FILE"
 fi
 chmod 600 "$ENV_FILE"
 chown -R melodyfetch:melodyfetch "$APP_DIR"
