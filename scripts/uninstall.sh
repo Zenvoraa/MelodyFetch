@@ -9,6 +9,8 @@ SOURCE_MANIFEST="$STATE_DIR/apt-source-files-created-by-melodyfetch"
 REMOVED_PACKAGES=()
 KEPT_PACKAGES=()
 FAILED_STEPS=()
+NODE_DEPENDENCIES=()
+PYTHON_DEPENDENCIES=()
 DISK_BEFORE="$(df -B1 / | awk 'NR==2{print $4}')"
 
 log(){ printf '\n[MelodyFetch][INFO] %s\n' "$*"; }
@@ -51,9 +53,31 @@ else
   step_fail "systemd reload/reset failed."
 fi
 
+log "Inventorying project-managed dependencies before removing the application."
+if [[ -x "$APP_DIR/.venv/bin/pip" ]]; then
+  while IFS= read -r dep; do [[ -n "$dep" ]] && PYTHON_DEPENDENCIES+=("$dep"); done < <("$APP_DIR/.venv/bin/pip" list --format=freeze 2>/dev/null || true)
+fi
+if command -v npm >/dev/null 2>&1 && [[ -f "$APP_DIR/package.json" && -d "$APP_DIR/node_modules" ]]; then
+  while IFS= read -r dep; do [[ -n "$dep" ]] && NODE_DEPENDENCIES+=("$dep"); done < <(cd "$APP_DIR" && npm ls --omit=dev --depth=0 --parseable 2>/dev/null | tail -n +2 | sed 's#^.*/node_modules/##' || true)
+fi
+if (("${#PYTHON_DEPENDENCIES[@]}" > 0)); then
+  printf '  Python packages in project venv (%s):\n' "${#PYTHON_DEPENDENCIES[@]}"
+  for dep in "${PYTHON_DEPENDENCIES[@]}"; do printf '    [WILL REMOVE WITH VENV] %s\n' "$dep"; done
+fi
+if (("${#NODE_DEPENDENCIES[@]}" > 0)); then
+  printf '  Node.js packages in node_modules (%s):\n' "${#NODE_DEPENDENCIES[@]}"
+  for dep in "${NODE_DEPENDENCIES[@]}"; do printf '    [WILL REMOVE WITH PROJECT] %s\n' "$dep"; done
+fi
+
 log "Removing application files, configuration, downloads, cookies and Python virtual environment."
 if [[ -d "$APP_DIR" ]]; then
-  if rm -rf -- "$APP_DIR"; then ok "Removed $APP_DIR (including .env, cookies, node_modules, .venv, downloads and data)."; else step_fail "Could not completely remove $APP_DIR."; fi
+  if rm -rf -- "$APP_DIR"; then
+    ok "Removed $APP_DIR (including .env, cookies, node_modules, .venv, downloads and data)."
+    for dep in "${NODE_DEPENDENCIES[@]}"; do printf '  [REMOVED NODE DEPENDENCY] %s\n' "$dep"; done
+    for dep in "${PYTHON_DEPENDENCIES[@]}"; do printf '  [REMOVED PYTHON DEPENDENCY] %s\n' "$dep"; done
+  else
+    step_fail "Could not completely remove $APP_DIR."
+  fi
 else
   ok "Application directory was already absent."
 fi
@@ -132,6 +156,8 @@ log "Uninstallation report"
 printf '  Application directory: %s\n' "$([[ ! -e "$APP_DIR" ]] && echo "REMOVED" || echo "STILL EXISTS")"
 printf '  systemd unit: %s\n' "$([[ ! -e "/etc/systemd/system/$SERVICE.service" ]] && echo "REMOVED" || echo "STILL EXISTS")"
 printf '  Python venv / Node dependencies: %s\n' "$([[ ! -e "$APP_DIR/.venv" && ! -e "$APP_DIR/node_modules" ]] && echo "REMOVED with app directory" || echo "STILL EXISTS")"
+printf '  Node.js dependencies removed with project: %s\n' "${#NODE_DEPENDENCIES[@]}"
+printf '  Python packages removed with virtualenv: %s\n' "${#PYTHON_DEPENDENCIES[@]}"
 printf '  APT packages purged: %s\n' "${#REMOVED_PACKAGES[@]}"
 for pkg in "${REMOVED_PACKAGES[@]}"; do printf '    [REMOVED] %s\n' "$pkg"; done
 printf '  APT packages kept: %s\n' "${#KEPT_PACKAGES[@]}"
