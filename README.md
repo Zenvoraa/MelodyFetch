@@ -169,6 +169,50 @@ sudo systemctl status melodyfetch
 sudo journalctl -u melodyfetch -f
 ~~~
 
+### آزمایش محلی روی ویندوز (PowerShell)
+
+برای تست روی کامپیوتر شخصی، Node.js نسخهٔ 20 یا بالاتر، Python و FFmpeg را نصب داشته باشید. سپس PowerShell را در پوشهٔ پروژه باز کنید:
+
+~~~powershell
+git clone https://github.com/Zenvoraa/MelodyFetch.git
+cd MelodyFetch
+npm install
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip yt-dlp
+New-Item -ItemType Directory -Force downloads, data
+Copy-Item .env.example .env
+notepad .env
+~~~
+
+در فایل `.env` مقدار `BOT_TOKEN` را وارد کنید و برای ویندوز مسیر yt-dlp را این‌طور تنظیم کنید:
+
+~~~dotenv
+YTDLP_PATH=./.venv/Scripts/yt-dlp.exe
+DOWNLOAD_DIR=./downloads
+~~~
+
+برای اجرای ربات:
+
+~~~powershell
+npm run check
+npm test
+npm start
+~~~
+
+برای توقف ربات `Ctrl+C` را بزنید. پنجرهٔ PowerShell باید هنگام کار ربات باز بماند.
+
+#### کوکی اختیاری YouTube
+
+اگر YouTube برای IP یا نشست شما پیام تأیید ورود/ربات نشان می‌دهد، می‌توانید کوکی حساب خودتان را با روشی امن و محلی در فایل Netscape به نام `cookies.txt` در ریشهٔ پروژه قرار دهید. در `.env` این گزینه را تنظیم کنید:
+
+~~~dotenv
+YOUTUBE_COOKIES_PATH=./cookies.txt
+~~~
+
+فایل کوکی مانند رمز ورود حساب است: آن را برای دیگران ارسال نکنید، در Issue یا چت قرار ندهید و در Git commit نکنید. فایل `cookies.txt` و فایل‌های مشابه از قبل در `.gitignore` قرار گرفته‌اند. برای استفاده بدون کوکی، مقدار `YOUTUBE_COOKIES_PATH` را خالی بگذارید.
+
+MelodyFetch برای درخواست‌های YouTube از Node.js به‌عنوان JavaScript runtime و مؤلفهٔ EJS از مخزن رسمی `yt-dlp/ejs` استفاده می‌کند. در اولین اجرا ممکن است برای دریافت این مؤلفه به اتصال GitHub نیاز باشد.
+
 ### روش سوم: نصب روی هاست یا هاست اشتراکی
 
 این ربات یک برنامهٔ دائمی Node.js است؛ بنابراین روی هاست معمولی PHP یا هاستی که فقط فایل‌های PHP و HTML اجرا می‌کند قابل راه‌اندازی نیست.
@@ -318,7 +362,7 @@ sudo nano /opt/melodyfetch/.env
 
 ## امنیت
 
-- توکن ربات و اطلاعات API را در GitHub عمومی منتشر نکنید.
+- توکن ربات، فایل `.env` و کوکی YouTube را در GitHub عمومی منتشر نکنید. فایل کوکی معادل اطلاعات ورود حساب است.
 - فایل \`.env\` باید فقط در اختیار کاربر سیستمی مجاز باشد.
 - دسترسی فایل \`data/settings.json\` را محدود نگه دارید.
 - توکن‌ها را در تصویر صفحه، گزارش خطا یا پیام پشتیبانی ارسال نکنید.
