@@ -27,7 +27,7 @@ if ! command -v node >/dev/null || [[ "$(node -p 'Number(process.versions.node.s
 fi
 id melodyfetch >/dev/null 2>&1 || useradd --system --home-dir "$APP_DIR" --shell /usr/sbin/nologin melodyfetch
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"; [[ -n "$BACKUP" ]] && rm -f "$BACKUP"' EXIT
+trap 'rm -rf "$TMP"; if [[ -n "$BACKUP" ]]; then rm -f "$BACKUP"; fi' EXIT
 git clone --depth 1 "$REPO" "$TMP/repo"
 mkdir -p "$APP_DIR"
 if [[ -d "$APP_DIR" && -f "$APP_DIR/package.json" ]]; then
