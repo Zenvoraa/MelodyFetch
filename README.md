@@ -72,6 +72,8 @@ Protect the file and run checks:
 
 ~~~bash
 chmod 600 .env
+sudo useradd --system --home-dir /opt/melodyfetch --shell /usr/sbin/nologin melodyfetch 2>/dev/null || true
+sudo chown -R melodyfetch:melodyfetch /opt/melodyfetch
 npm run check
 npm test
 npm start
