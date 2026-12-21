@@ -42,24 +42,30 @@ function buildYouTubeArgs(url, quality, config, output) {
     '--restrict-filenames',
     '--js-runtimes', 'node',
     '--remote-components', 'ejs:github',
+    '--extractor-args', 'youtube:player-client=mweb,web_safari',
     '--max-filesize', `${config.maxFileSizeMb}M`,
     '-f', `bestvideo[height<=${height}]+bestaudio/best[height<=${height}]/best`,
     '--merge-output-format', 'mp4',
     '--print', 'after_move:%(title)s',
     '-o', output
   ];
-  if (config.youtubeCookiesPath) args.push('--cookies', config.youtubeCookiesPath);
+  if (config.youtubeUseCookies === true && config.youtubeCookiesPath) args.push('--cookies', config.youtubeCookiesPath);
   args.push(url);
   return args;
 }
 
+function isYouTubeAuthError(error) {
+  const detail = String(error && error.message || error || '');
+  return /sign in to confirm|not a bot|login_required|please sign in|authentication required|login required|http error 401|cookies? (?:are|is) no longer valid/i.test(detail);
+}
+
 function getYouTubeErrorMessage(error, hasCookies) {
   const detail = String(error && error.message || error || '');
-  if (/sign in to confirm.*not a bot|cookies? (?:are|is) no longer valid|please sign in|authentication required|login required|http error 401/i.test(detail)) {
-    return 'کوکی YouTube توسط YouTube پذیرفته نشد یا منقضی شده است. مدیر سرور باید کوکی تازه‌ای از مرورگر خودش صادر و روی سرور جایگزین کند؛ سپس سرویس MelodyFetch را Restart کند. هیچ کوکی یا رمز عبوری را برای پشتیبانی ارسال نکنید.';
+  if (isYouTubeAuthError(detail)) {
+    return 'YouTube درخواست دانلود را به دلیل محدودیت دسترسی، IP سرور یا نیاز به ورود رد کرده است. کوکی منقضی‌شده علت قطعی نیست و PO Token هم این محدودیت را همیشه برطرف نمی‌کند. بعداً دوباره امتحان کنید یا از شبکه/اتصال مجاز دیگری استفاده کنید.';
   }
   if (hasCookies && /could not find.*cookie|error reading.*cookie|failed to load.*cookie|cookie file/i.test(detail)) {
-    return 'فایل کوکی YouTube در دسترس نیست یا ساختار آن مشکل دارد. مدیر سرور باید فایل cookies.txt را دوباره تنظیم کند و دسترسی فایل را بررسی کند.';
+    return 'فایل کوکی اختیاری YouTube پیدا نشد یا قابل خواندن نیست؛ دانلود بدون کوکی هم امتحان شد اما موفق نبود.';
   }
   return detail.slice(-1200) || 'YouTube download failed.';
 }
@@ -73,18 +79,22 @@ async function downloadYouTube(url, quality, config) {
   const output = path.join(dir, `${id}.%(ext)s`);
   const args = buildYouTubeArgs(safeUrl, quality, config, output);
 
-  // yt-dlp is used only for content the operator/user is authorized to download.
-  // EJS is fetched from the official yt-dlp GitHub repository to solve YouTube JS challenges.
-  if (config.youtubeCookiesPath) {
-    try { await fs.access(config.youtubeCookiesPath); }
-    catch { throw new Error('فایل کوکی YouTube پیدا نشد. مدیر سرور باید کوکی را دوباره تنظیم کند.'); }
-  }
-
+  // PO Tokens are provided automatically by the local bgutil provider when installed.
+  // Cookies are disabled by default; if explicitly enabled and rejected, retry once without them.
   let processResult;
   try {
     processResult = await run(config.ytdlpPath, args, 600000);
   } catch (error) {
-    throw new Error(getYouTubeErrorMessage(error, Boolean(config.youtubeCookiesPath)));
+    if (config.youtubeUseCookies === true && config.youtubeCookiesPath && isYouTubeAuthError(error)) {
+      const fallbackConfig = { ...config, youtubeUseCookies: false, youtubeCookiesPath: '' };
+      try {
+        processResult = await run(config.ytdlpPath, buildYouTubeArgs(safeUrl, quality, fallbackConfig, output), 600000);
+      } catch (fallbackError) {
+        throw new Error(getYouTubeErrorMessage(fallbackError, false));
+      }
+    } else {
+      throw new Error(getYouTubeErrorMessage(error, false));
+    }
   }
 
   const candidates = (await fs.readdir(dir)).filter(n => n.startsWith(id + '.') && !n.endsWith('.part'));
@@ -137,4 +147,4 @@ async function downloadSoundCloud(url, config) {
   return { file, title, caption, cleanup: () => fs.rm(file, { force: true }) };
 }
 
-module.exports = { downloadYouTube, downloadSoundCloud, assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage };
+module.exports = { downloadYouTube, downloadSoundCloud, assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError };
