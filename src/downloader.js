@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 
 function run(command, args, timeoutMs = 180000) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
     child.stdout.on('data', d => { stdout += d.toString(); });
@@ -29,21 +29,37 @@ function assertSupportedUrl(raw) {
   return u.toString();
 }
 
+function buildYouTubeArgs(url, quality, config, output) {
+  const height = ({'240p':240,'360p':360,'480p':480,'720p':720,'1080p':1080})[quality] || 720;
+  const args = [
+    '--no-playlist',
+    '--no-warnings',
+    '--restrict-filenames',
+    '--js-runtimes', 'node',
+    '--remote-components', 'ejs:github',
+    '--max-filesize', `${config.maxFileSizeMb}M`,
+    '-f', `bestvideo[height<=${height}]+bestaudio/best[height<=${height}]/best`,
+    '--merge-output-format', 'mp4',
+    '-o', output
+  ];
+  if (config.youtubeCookiesPath) args.push('--cookies', config.youtubeCookiesPath);
+  args.push(url);
+  return args;
+}
+
 async function downloadYouTube(url, quality, config) {
   const safeUrl = assertSupportedUrl(url);
   const dir = path.resolve(config.downloadDir);
   await fs.mkdir(dir, { recursive: true, mode: 0o700 });
   const id = crypto.randomUUID();
   const output = path.join(dir, `${id}.%(ext)s`);
-  const height = ({'240p':240,'360p':360,'480p':480,'720p':720,'1080p':1080})[quality] || 720;
+  const args = buildYouTubeArgs(safeUrl, quality, config, output);
+
   // yt-dlp is used only for content the operator/user is authorized to download.
-  await run(config.ytdlpPath, [
-    '--no-playlist','--no-warnings','--restrict-filenames',
-    '--max-filesize', `${config.maxFileSizeMb}M`,
-    '-f', `bestvideo[height<=${height}]+bestaudio/best[height<=${height}]/best`,
-    '--merge-output-format','mp4','-o',output,safeUrl
-  ], 240000);
-  const candidates = (await fs.readdir(dir)).filter(n => n.startsWith(id + '.'));
+  // EJS is fetched from the official yt-dlp GitHub repository to solve YouTube JS challenges.
+  await run(config.ytdlpPath, args, 600000);
+
+  const candidates = (await fs.readdir(dir)).filter(n => n.startsWith(id + '.') && !n.endsWith('.part'));
   if (!candidates.length) throw new Error('Download completed but no output file was found.');
   const file = path.join(dir, candidates[0]);
   const stat = await fs.stat(file);
@@ -72,7 +88,7 @@ async function downloadSoundCloud(url, config) {
   const media = await fetch(downloadUrl, {redirect:'follow', signal:AbortSignal.timeout(120000)});
   if (!media.ok || !media.body) throw new Error(`SoundCloud download failed: HTTP ${media.status}`);
   const dir = path.resolve(config.downloadDir);
-  await fs.mkdir(dir,{recursive:true,mode:0o700});
+  await fs.mkdir(dir,{recursive:true,mode:'0o700'});
   const file = path.join(dir, `${crypto.randomUUID()}.mp3`);
   const buffer = Buffer.from(await media.arrayBuffer());
   if (buffer.length > config.maxFileSizeMb * 1024 * 1024) throw new Error(`File exceeds configured limit (${config.maxFileSizeMb} MB).`);
@@ -80,4 +96,4 @@ async function downloadSoundCloud(url, config) {
   return {file,title:track.title || 'SoundCloud track',cleanup:()=>fs.rm(file,{force:true})};
 }
 
-module.exports = { downloadYouTube, downloadSoundCloud, assertSupportedUrl };
+module.exports = { downloadYouTube, downloadSoundCloud, assertSupportedUrl, buildYouTubeArgs };
