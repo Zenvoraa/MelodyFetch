@@ -138,7 +138,7 @@ if [[ -z "$COOKIE_CHOICE" || "$COOKIE_CHOICE" == "y" || "$COOKIE_CHOICE" == "yes
     [[ "$COOKIE_LINE" == "END_COOKIES" ]] && break
     printf '%s\n' "$COOKIE_LINE" >> "$COOKIE_TMP"
   done
-  if [[ -s "$COOKIE_TMP" ]] && awk -F '\t' 'NF >= 7 && ($1 ~ /(^|\\.)youtube\\.com$/ || $1 ~ /google\\.com$/) {ok=1} END {exit !ok}' "$COOKIE_TMP"; then
+  if [[ -s "$COOKIE_TMP" ]] && awk -F '\t' 'NF >= 7 && (index($1, "youtube.com") > 0 || index($1, "google.com") > 0) {ok=1} END {exit !ok}' "$COOKIE_TMP"; then
     install -o melodyfetch -g melodyfetch -m 600 "$COOKIE_TMP" "$APP_DIR/cookies.txt"
     sed -i '/^YOUTUBE_COOKIES_PATH=/d' "$ENV_FILE"
     printf 'YOUTUBE_COOKIES_PATH=%s/cookies.txt\n' "$APP_DIR" >> "$ENV_FILE"
