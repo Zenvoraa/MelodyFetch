@@ -23,6 +23,8 @@ test('YouTube arguments enable Node JS runtime and official EJS remote component
   assert.ok(args.includes('node'));
   assert.ok(args.includes('--remote-components'));
   assert.ok(args.includes('ejs:github'));
+  assert.ok(args.includes('--print'));
+  assert.ok(args.includes('after_move:%(title)s'));
   assert.ok(args.includes('bestvideo[height<=1080]+bestaudio/best[height<=1080]/best'));
 });
 
