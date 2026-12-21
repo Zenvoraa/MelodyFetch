@@ -29,7 +29,7 @@ trap 'rm -rf "$TMP"; [[ -n "$BACKUP" ]] && rm -f "$BACKUP"' EXIT
 git clone --depth 1 "$REPO" "$TMP/repo"
 mkdir -p "$APP_DIR"
 if [[ -d "$APP_DIR" && -f "$APP_DIR/package.json" ]]; then
-  find "$APP_DIR" -mindepth 1 -maxdepth 1 ! -name '.env' ! -name 'downloads' -exec rm -rf {} +
+  find "$APP_DIR" -mindepth 1 -maxdepth 1 ! -name '.env' ! -name 'downloads' ! -name 'data' -exec rm -rf {} +
 fi
 cp -a "$TMP/repo/." "$APP_DIR/"
 mkdir -p "$APP_DIR/downloads"
