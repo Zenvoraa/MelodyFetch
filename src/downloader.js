@@ -53,6 +53,17 @@ function buildYouTubeArgs(url, quality, config, output) {
   return args;
 }
 
+function getYouTubeErrorMessage(error, hasCookies) {
+  const detail = String(error && error.message || error || '');
+  if (/sign in to confirm.*not a bot|cookies? (?:are|is) no longer valid|please sign in|authentication required|login required|http error 401/i.test(detail)) {
+    return 'کوکی YouTube توسط YouTube پذیرفته نشد یا منقضی شده است. مدیر سرور باید کوکی تازه‌ای از مرورگر خودش صادر و روی سرور جایگزین کند؛ سپس سرویس MelodyFetch را Restart کند. هیچ کوکی یا رمز عبوری را برای پشتیبانی ارسال نکنید.';
+  }
+  if (hasCookies && /could not find.*cookie|error reading.*cookie|failed to load.*cookie|cookie file/i.test(detail)) {
+    return 'فایل کوکی YouTube در دسترس نیست یا ساختار آن مشکل دارد. مدیر سرور باید فایل cookies.txt را دوباره تنظیم کند و دسترسی فایل را بررسی کند.';
+  }
+  return detail.slice(-1200) || 'YouTube download failed.';
+}
+
 async function downloadYouTube(url, quality, config) {
   const safeUrl = assertSupportedUrl(url);
   const height = ({'240p':240,'360p':360,'480p':480,'720p':720,'1080p':1080})[quality] || 720;
@@ -64,7 +75,17 @@ async function downloadYouTube(url, quality, config) {
 
   // yt-dlp is used only for content the operator/user is authorized to download.
   // EJS is fetched from the official yt-dlp GitHub repository to solve YouTube JS challenges.
-  const processResult = await run(config.ytdlpPath, args, 600000);
+  if (config.youtubeCookiesPath) {
+    try { await fs.access(config.youtubeCookiesPath); }
+    catch { throw new Error('فایل کوکی YouTube پیدا نشد. مدیر سرور باید کوکی را دوباره تنظیم کند.'); }
+  }
+
+  let processResult;
+  try {
+    processResult = await run(config.ytdlpPath, args, 600000);
+  } catch (error) {
+    throw new Error(getYouTubeErrorMessage(error, Boolean(config.youtubeCookiesPath)));
+  }
 
   const candidates = (await fs.readdir(dir)).filter(n => n.startsWith(id + '.') && !n.endsWith('.part'));
   if (!candidates.length) throw new Error('Download completed but no output file was found.');
@@ -107,4 +128,4 @@ async function downloadSoundCloud(url, config) {
   return {file,title,caption,cleanup:()=>fs.rm(file,{force:true})};
 }
 
-module.exports = { downloadYouTube, downloadSoundCloud, assertSupportedUrl, buildYouTubeArgs };
+module.exports = { downloadYouTube, downloadSoundCloud, assertSupportedUrl, buildYouTubeArgs, getYouTubeErrorMessage };
