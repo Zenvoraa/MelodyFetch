@@ -12,6 +12,7 @@ SOURCE_MANIFEST="$STATE_DIR/apt-source-files-created-by-melodyfetch"
 TMP=""
 BACKUP=""
 COOKIE_TMP=""
+COOKIE_FILTERED=""
 
 log(){ printf '\n[MelodyFetch][INFO] %s\n' "$*"; }
 ok(){ printf '[MelodyFetch][ OK ] %s\n' "$*"; }
@@ -21,6 +22,7 @@ cleanup(){
   [[ -n "$TMP" ]] && rm -rf "$TMP"
   [[ -n "$BACKUP" ]] && rm -f "$BACKUP"
   [[ -n "$COOKIE_TMP" ]] && rm -f "$COOKIE_TMP"
+  [[ -n "$COOKIE_FILTERED" ]] && rm -f "$COOKIE_FILTERED" "$COOKIE_FILTERED.stats"
 }
 on_error(){
   local code=$?
@@ -137,19 +139,43 @@ read -r -p "Configure YouTube cookies now? [Y/n]: " COOKIE_CHOICE </dev/tty
 COOKIE_CHOICE="${COOKIE_CHOICE,,}"
 if [[ -z "$COOKIE_CHOICE" || "$COOKIE_CHOICE" == "y" || "$COOKIE_CHOICE" == "yes" ]]; then
   COOKIE_TMP="$(mktemp)"
-  echo "Paste the complete Netscape cookies.txt content. Finish with END_COOKIES on its own line."
-  echo "Input is hidden. Never paste your Telegram bot token here."
+  COOKIE_FILTERED="$(mktemp)"
+  printf '\n[MelodyFetch] You are now entering the cookie file.\n'
+  printf '[MelodyFetch] Paste the ENTIRE Netscape cookies.txt content now.\n'
+  printf '[MelodyFetch] Input is hidden: pasted lines will NOT appear on screen. This is expected.\n'
+  printf '[MelodyFetch] When the paste is complete, press Enter, then type END_COOKIES on a NEW line and press Enter.\n'
+  printf '[MelodyFetch] You will see a confirmation after END_COOKIES is received.\n\n'
+  COOKIE_END_SEEN=0
+  COOKIE_LINES=0
   while IFS= read -r -s COOKIE_LINE </dev/tty; do
-    [[ "$COOKIE_LINE" == "END_COOKIES" ]] && break
+    if [[ "$COOKIE_LINE" == "END_COOKIES" ]]; then COOKIE_END_SEEN=1; break; fi
     printf '%s\n' "$COOKIE_LINE" >> "$COOKIE_TMP"
+    COOKIE_LINES=$((COOKIE_LINES + 1))
   done
-  if [[ -s "$COOKIE_TMP" ]] && awk -F '\t' 'NF >= 7 && (index($1, "youtube.com") > 0 || index($1, "google.com") > 0) {ok=1} END {exit !ok}' "$COOKIE_TMP"; then
-    install -o melodyfetch -g melodyfetch -m 600 "$COOKIE_TMP" "$APP_DIR/cookies.txt"
+  [[ "$COOKIE_END_SEEN" -eq 1 ]] || die "Cookie input ended before END_COOKIES. No cookie file was saved."
+  printf '\n[MelodyFetch] END_COOKIES received. %s hidden input lines received. Validating format and filtering domains...\n' "$COOKIE_LINES"
+  if [[ -s "$COOKIE_TMP" ]] && awk -F '\t' '
+    BEGIN { print "# Netscape HTTP Cookie File"; valid=0; auth=0; }
+    /^#/ && substr($0,1,10)!="#HttpOnly_" { next }
+    NF == 7 {
+      domain=$1; sub(/^#HttpOnly_/, "", domain); sub(/^\./, "", domain);
+      allowed=(domain=="youtube.com" || domain=="google.com" || domain=="googlevideo.com" || domain=="youtube-nocookie.com" || domain=="googleusercontent.com");
+      flags=($2=="TRUE" || $2=="FALSE") && ($4=="TRUE" || $4=="FALSE");
+      if (allowed && flags && $3 ~ /^\// && $5 ~ /^[0-9]+$/ && $6 != "" && $7 != "") {
+        print $0; valid++;
+        if ($6=="SID" || $6=="HSID" || $6=="SSID" || $6=="APISID" || $6=="SAPISID" || $6=="__Secure-1PSID" || $6=="__Secure-3PSID" || $6=="__Secure-1PAPISID" || $6=="__Secure-3PAPISID") auth++;
+      }
+    }
+    END { if (valid < 1 || auth < 1) exit 1; printf "%d %d", valid, auth > "/dev/stderr"; }
+  ' "$COOKIE_TMP" > "$COOKIE_FILTERED" 2>"$COOKIE_FILTERED.stats"; then
+    COOKIE_STATS="$(cat "$COOKIE_FILTERED.stats")"
+    install -o melodyfetch -g melodyfetch -m 600 "$COOKIE_FILTERED" "$APP_DIR/cookies.txt"
     sed -i '/^YOUTUBE_COOKIES_PATH=/d' "$ENV_FILE"
     printf 'YOUTUBE_COOKIES_PATH=%s/cookies.txt\n' "$APP_DIR" >> "$ENV_FILE"
-    ok "YouTube cookie file saved with owner-only permissions."
+    ok "Cookie format validated. Kept only YouTube/Google media domains; $COOKIE_STATS accepted cookie/authentication fields."
+    log "Live session validity cannot be guaranteed during installation; rejected or expired cookies will be reported clearly during download."
   else
-    die "Cookie input is empty or is not a valid Netscape cookie export. Re-run the installer with a valid cookies.txt."
+    die "Cookie validation failed: no valid Netscape rows or no recognized YouTube authentication cookie was found. Nothing was saved. Export a fresh complete cookies.txt and retry."
   fi
 else
   if [[ -f "$APP_DIR/cookies.txt" ]]; then
