@@ -16,11 +16,13 @@ if [[ -f "$ENV_FILE" ]]; then
   cp "$ENV_FILE" "$BACKUP"
   log "Existing configuration will be preserved."
 fi
+trap '[[ -n "$BACKUP" ]] && rm -f "$BACKUP"' EXIT
+[[ -r /dev/tty && -w /dev/tty ]] || die "An interactive terminal is required to enter the bot token and optional settings."
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y ca-certificates curl git python3 python3-venv ffmpeg
 if ! command -v node >/dev/null || [[ "$(node -p 'Number(process.versions.node.split(".")[0])')" -lt 20 ]]; then
-  curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+  curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
   apt-get install -y nodejs
 fi
 id melodyfetch >/dev/null 2>&1 || useradd --system --home-dir "$APP_DIR" --shell /usr/sbin/nologin melodyfetch
@@ -48,7 +50,7 @@ YTDLP_PATH=$APP_DIR/.venv/bin/yt-dlp
 EOF
 fi
 if ! grep -q '^BOT_TOKEN=.' "$ENV_FILE"; then
-  read -r -s -p "Telegram Bot Token (from @BotFather): " BOT_TOKEN; echo
+  read -r -s -p "Telegram Bot Token (from @BotFather): " BOT_TOKEN </dev/tty; echo
   [[ -n "$BOT_TOKEN" ]] || die "BOT_TOKEN cannot be empty."
   if grep -q '^BOT_TOKEN=' "$ENV_FILE"; then
     sed -i '/^BOT_TOKEN=/d' "$ENV_FILE"
@@ -56,11 +58,11 @@ if ! grep -q '^BOT_TOKEN=.' "$ENV_FILE"; then
   printf 'BOT_TOKEN=%s\n' "$BOT_TOKEN" >> "$ENV_FILE"
 fi
 if ! grep -q '^ADMIN_CHAT_IDS=' "$ENV_FILE"; then
-  read -r -p "Admin Chat ID(s), comma-separated (optional): " ADMIN_CHAT_IDS
+  read -r -p "Admin Chat ID(s), comma-separated (optional): " ADMIN_CHAT_IDS </dev/tty
   printf 'ADMIN_CHAT_IDS=%s\n' "$ADMIN_CHAT_IDS" >> "$ENV_FILE"
 fi
 if ! grep -q '^SOUNDCLOUD_CLIENT_ID=' "$ENV_FILE"; then
-  read -r -p "SoundCloud API Client ID (optional): " SOUNDCLOUD_CLIENT_ID
+  read -r -p "SoundCloud API Client ID (optional): " SOUNDCLOUD_CLIENT_ID </dev/tty
   printf 'SOUNDCLOUD_CLIENT_ID=%s\n' "$SOUNDCLOUD_CLIENT_ID" >> "$ENV_FILE"
 fi
 chmod 600 "$ENV_FILE"
