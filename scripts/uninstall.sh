@@ -153,7 +153,7 @@ else
 fi
 df -h /
 
-if (("${#FAILED_STEPS[@]}" == 0 && ${#KEPT_PACKAGES[@]} == 0 && ! -e "$APP_DIR" && ! -e "/etc/systemd/system/$SERVICE.service")); then
+if [[ ${#FAILED_STEPS[@]} -eq 0 && ${#KEPT_PACKAGES[@]} -eq 0 && ! -e "$APP_DIR" && ! -e "/etc/systemd/system/$SERVICE.service" ]]; then
   echo
   ok "MELODYFETCH UNINSTALLED SUCCESSFULLY."
   if (("${#REMOVED_PACKAGES[@]}" == 0)); then
