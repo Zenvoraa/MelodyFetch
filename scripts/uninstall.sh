@@ -4,7 +4,8 @@ APP_DIR="/opt/melodyfetch"
 SERVICE="melodyfetch"
 [[ $EUID -eq 0 ]] || { echo "Run with sudo or as root."; exit 1; }
 echo "This removes the MelodyFetch service, application, config, virtualenv and downloaded files."
-read -r -p "Type REMOVE to continue: " confirm
+[[ -r /dev/tty && -w /dev/tty ]] || { echo "An interactive terminal is required."; exit 1; }
+read -r -p "Type REMOVE to continue: " confirm </dev/tty
 [[ "$confirm" == "REMOVE" ]] || { echo "Cancelled."; exit 0; }
 systemctl disable --now "$SERVICE" 2>/dev/null || true
 rm -f "/etc/systemd/system/$SERVICE.service"
