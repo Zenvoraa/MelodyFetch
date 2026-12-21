@@ -2,6 +2,10 @@
 node_modules/
 data/
 downloads/
+.venv/
+cookies.txt
+cookies*.txt
+*.cookies.txt
 *.log
 *.sqlite
 *.db
