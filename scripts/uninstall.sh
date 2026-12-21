@@ -3,6 +3,7 @@ set -Eeuo pipefail
 
 APP_DIR="/opt/melodyfetch"
 SERVICE="melodyfetch"
+POT_SERVICE="melodyfetch-pot-provider"
 STATE_DIR="/var/lib/melodyfetch"
 PACKAGE_MANIFEST="$STATE_DIR/apt-packages-installed-by-melodyfetch"
 SOURCE_MANIFEST="$STATE_DIR/apt-source-files-created-by-melodyfetch"
@@ -25,7 +26,7 @@ step_fail(){ FAILED_STEPS+=("$1"); warn "$1"; }
 echo "============================================================"
 echo " MelodyFetch complete uninstaller"
 echo " - Removes the app, .env, cookies, downloads, Python venv"
-echo " - Removes the systemd service and dedicated system user"
+echo " - Removes the bot and PO Token provider systemd services and dedicated system user"
 echo " - Attempts to purge only APT packages tracked as newly"
 echo "   installed by the MelodyFetch installer"
 echo " - Removes project-scoped npm/Python caches and tracked APT archives"
@@ -49,6 +50,19 @@ else
   fi
 fi
 if rm -f "/etc/systemd/system/$SERVICE.service"; then ok "Service unit file removed."; else step_fail "Could not remove systemd unit file."; fi
+
+log "Stopping and removing the local YouTube PO Token provider service."
+if systemctl disable --now "$POT_SERVICE" >/dev/null 2>&1; then
+  ok "PO Token provider stopped and disabled (or was already stopped)."
+else
+  if systemctl is-active --quiet "$POT_SERVICE" 2>/dev/null; then
+    step_fail "Could not stop PO Token provider service $POT_SERVICE."
+  else
+    ok "PO Token provider was not running."
+  fi
+fi
+if rm -f "/etc/systemd/system/$POT_SERVICE.service"; then ok "PO Token provider unit file removed."; else step_fail "Could not remove PO Token provider unit file."; fi
+
 if systemctl daemon-reload; then
   ok "systemd daemon reloaded."
 else
@@ -56,7 +70,7 @@ else
 fi
 # reset-failed returns non-zero on some systemd versions when the unit has
 # no recorded failed state. That is not an uninstall failure.
-if systemctl reset-failed "$SERVICE" >/dev/null 2>&1; then
+if systemctl reset-failed "$SERVICE" "$POT_SERVICE" >/dev/null 2>&1; then
   ok "systemd failure state cleared."
 else
   ok "No systemd failure state to clear (or unit was already unknown)."
@@ -176,7 +190,7 @@ fi
 
 log "Uninstallation report"
 printf '  Application directory: %s\n' "$([[ ! -e "$APP_DIR" ]] && echo "REMOVED" || echo "STILL EXISTS")"
-printf '  systemd unit: %s\n' "$([[ ! -e "/etc/systemd/system/$SERVICE.service" ]] && echo "REMOVED" || echo "STILL EXISTS")"
+printf '  systemd unit: %s\n' "$([[ ! -e "/etc/systemd/system/$SERVICE.service" && ! -e "/etc/systemd/system/$POT_SERVICE.service" ]] && echo "REMOVED" || echo "STILL EXISTS")"
 printf '  Python venv / Node dependencies: %s\n' "$([[ ! -e "$APP_DIR/.venv" && ! -e "$APP_DIR/node_modules" ]] && echo "REMOVED with app directory" || echo "STILL EXISTS")"
 printf '  Node.js dependencies removed with project: %s\n' "${#NODE_DEPENDENCIES[@]}"
 printf '  Python packages removed with virtualenv: %s\n' "${#PYTHON_DEPENDENCIES[@]}"
@@ -201,7 +215,7 @@ else
 fi
 df -h /
 
-if [[ ${#FAILED_STEPS[@]} -eq 0 && ${#KEPT_PACKAGES[@]} -eq 0 && ! -e "$APP_DIR" && ! -e "/etc/systemd/system/$SERVICE.service" ]]; then
+if [[ ${#FAILED_STEPS[@]} -eq 0 && ${#KEPT_PACKAGES[@]} -eq 0 && ! -e "$APP_DIR" && ! -e "/etc/systemd/system/$SERVICE.service" && ! -e "/etc/systemd/system/$POT_SERVICE.service" ]]; then
   echo
   ok "MELODYFETCH UNINSTALLED SUCCESSFULLY."
   if (("${#REMOVED_PACKAGES[@]}" == 0)); then
