@@ -3,11 +3,16 @@ set -Eeuo pipefail
 
 APP_DIR="/opt/melodyfetch"
 SERVICE="melodyfetch"
+POT_SERVICE="melodyfetch-pot-provider"
+POT_VERSION="2.0.2"
+POT_DIR="$APP_DIR/.pot-provider-src"
 WAS_ACTIVE=0
+POT_WAS_ACTIVE=0
 ENV_BACKUP=""
 
 log(){ printf '\n[MelodyFetch][INFO] %s\n' "$*"; }
 ok(){ printf '[MelodyFetch][ OK ] %s\n' "$*"; }
+warn(){ printf '[MelodyFetch][WARN] %s\n' "$*" >&2; }
 die(){ printf '\n[MelodyFetch][FAIL] %s\n' "$*" >&2; exit 1; }
 cleanup(){ if [[ -n "$ENV_BACKUP" ]]; then rm -f "$ENV_BACKUP"; fi; }
 on_error(){
@@ -17,8 +22,10 @@ on_error(){
     cp "$ENV_BACKUP" "$APP_DIR/.env" && chmod 600 "$APP_DIR/.env"
     echo "[MelodyFetch][INFO] Restored the existing .env configuration."
   fi
+  if [[ "$POT_WAS_ACTIVE" == "1" ]]; then
+    systemctl start "$POT_SERVICE" || echo "[MelodyFetch][WARN] Could not restart PO Token provider; inspect journalctl -u $POT_SERVICE."
+  fi
   if [[ "$WAS_ACTIVE" == "1" ]]; then
-    echo "[MelodyFetch][INFO] Attempting to bring the service back up."
     systemctl start "$SERVICE" || echo "[MelodyFetch][WARN] Could not restart service; inspect journalctl -u $SERVICE."
   fi
   exit "$code"
@@ -31,46 +38,130 @@ trap on_error ERR
 [[ -f "$APP_DIR/.env" ]] || die "Existing .env file is missing; refusing to update without a configuration file."
 command -v git >/dev/null 2>&1 || die "git is missing."
 command -v npm >/dev/null 2>&1 || die "npm is missing."
+command -v node >/dev/null 2>&1 || die "Node.js is missing."
+[[ "$(node -p 'Number(process.versions.node.split(".")[0])')" -ge 22 ]] || die "Node.js 22 or newer is required for the PO Token provider."
 [[ -x "$APP_DIR/.venv/bin/pip" ]] || die "Project Python virtual environment is missing; refusing to reinstall it automatically."
 
 ENV_BACKUP="$(mktemp /var/tmp/melodyfetch-env.XXXXXX)"
 cp -p "$APP_DIR/.env" "$ENV_BACKUP"
 systemctl is-active --quiet "$SERVICE" && WAS_ACTIVE=1 || true
+systemctl is-active --quiet "$POT_SERVICE" && POT_WAS_ACTIVE=1 || true
 
-log "Updating the existing installation in place. No project data will be deleted."
+log "Updating the existing installation in place. Project data and settings will be retained."
 log "The .env file is backed up temporarily; data/, downloads/, cookies.txt and .venv are retained."
+systemctl stop "$SERVICE" 2>/dev/null || true
+systemctl stop "$POT_SERVICE" 2>/dev/null || true
+
 cd "$APP_DIR"
 git fetch --depth 1 origin main
 git reset --hard origin/main
 COMMIT="$(git rev-parse --short HEAD)"
 cp "$ENV_BACKUP" "$APP_DIR/.env"
 chmod 600 "$APP_DIR/.env"
-ok "Source updated to commit $COMMIT; existing .env restored."
+# Cookie sessions expire and must not be a default dependency.
+sed -i '/^YOUTUBE_USE_COOKIES=/d' "$APP_DIR/.env"
+printf 'YOUTUBE_USE_COOKIES=false\n' >> "$APP_DIR/.env"
+ok "Source updated to commit $COMMIT; existing settings restored and cookie use disabled by default."
 
-log "Updating Node.js dependencies."
+log "Updating Node.js application dependencies."
 npm install --omit=dev --cache "$APP_DIR/.npm-cache"
-ok "Node.js dependencies updated."
+ok "Node.js application dependencies updated."
 
-log "Updating yt-dlp in the existing project virtual environment."
-"$APP_DIR/.venv/bin/pip" install --no-cache-dir --upgrade yt-dlp
+log "Updating yt-dlp and installing the matching PO Token plugin."
+"$APP_DIR/.venv/bin/pip" install --no-cache-dir --upgrade yt-dlp "bgutil-ytdlp-pot-provider==$POT_VERSION"
 "$APP_DIR/.venv/bin/yt-dlp" --version
-ok "yt-dlp updated."
+ok "yt-dlp and PO Token plugin installed."
 
-log "Checking application JavaScript syntax."
+log "Installing/building the local PO Token provider."
+if [[ -d "$POT_DIR/.git" ]]; then
+  git -C "$POT_DIR" fetch --depth 1 origin "refs/tags/$POT_VERSION:refs/tags/$POT_VERSION"
+  git -C "$POT_DIR" checkout -f "$POT_VERSION"
+  git -C "$POT_DIR" clean -fdx
+else
+  rm -rf "$POT_DIR"
+  git clone --depth 1 --branch "$POT_VERSION" https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git "$POT_DIR"
+fi
+(
+  cd "$POT_DIR/server"
+  npm ci
+  npx tsc
+)
+ok "Local PO Token provider built."
+
+log "Writing the localhost-only PO Token provider service."
+cat > "/etc/systemd/system/$POT_SERVICE.service" <<EOF
+[Unit]
+Description=MelodyFetch YouTube PO Token Provider
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=melodyfetch
+Group=melodyfetch
+WorkingDirectory=$POT_DIR/server
+ExecStart=/usr/bin/node $POT_DIR/server/build/main.js --host 127.0.0.1 --port 4416
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=$POT_DIR/server
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+cat > "/etc/systemd/system/$SERVICE.service" <<EOF
+[Unit]
+Description=MelodyFetch Telegram Bot
+After=network-online.target $POT_SERVICE.service
+Wants=network-online.target $POT_SERVICE.service
+
+[Service]
+Type=simple
+User=melodyfetch
+Group=melodyfetch
+WorkingDirectory=$APP_DIR
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node $APP_DIR/src/index.js
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=$APP_DIR
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+log "Checking application syntax and tests."
 cd "$APP_DIR"
 npm run check
-ok "Application syntax check passed."
+npm test
+ok "Application checks and tests passed."
 
-log "Applying ownership and restarting the existing service."
+log "Applying ownership and starting the provider and bot."
 chown -R melodyfetch:melodyfetch "$APP_DIR"
 chmod 600 "$APP_DIR/.env"
+systemctl daemon-reload
+systemctl enable --now "$POT_SERVICE"
+systemctl is-active --quiet "$POT_SERVICE" || die "PO Token provider did not become active. Check journalctl -u $POT_SERVICE."
+systemctl enable --now "$SERVICE"
 systemctl restart "$SERVICE"
 systemctl is-active --quiet "$SERVICE" || die "Service did not become active after update."
-ok "Service is active."
+ok "PO Token provider and MelodyFetch service are active."
 
 echo
 ok "MELODYFETCH UPDATE COMPLETED SUCCESSFULLY."
 echo "Updated commit: $COMMIT"
-echo "Configuration and project data were preserved."
+echo "YouTube cookies are disabled by default; PO Tokens are generated by the local provider."
+echo "Configuration, data/, downloads/ and the existing cookies.txt file were preserved."
 echo "Status: systemctl status $SERVICE --no-pager"
+echo "Provider: systemctl status $POT_SERVICE --no-pager"
 echo "Logs: journalctl -u $SERVICE -n 50 --no-pager"
