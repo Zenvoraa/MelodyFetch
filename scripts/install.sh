@@ -112,6 +112,10 @@ if systemctl is-active --quiet "$SERVICE"; then
   log "Stopping the existing MelodyFetch service."
   systemctl stop "$SERVICE"
 fi
+if systemctl is-active --quiet "$POT_SERVICE"; then
+  log "Stopping the existing PO Token provider service."
+  systemctl stop "$POT_SERVICE"
+fi
 if [[ -f "$ENV_FILE" ]]; then
   BACKUP="$(mktemp)"
   cp "$ENV_FILE" "$BACKUP"
