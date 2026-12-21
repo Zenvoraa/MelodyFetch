@@ -55,6 +55,7 @@ function buildYouTubeArgs(url, quality, config, output) {
 
 async function downloadYouTube(url, quality, config) {
   const safeUrl = assertSupportedUrl(url);
+  const height = ({'240p':240,'360p':360,'480p':480,'720p':720,'1080p':1080})[quality] || 720;
   const dir = path.resolve(config.downloadDir);
   await fs.mkdir(dir, { recursive: true, mode: 0o700 });
   const id = crypto.randomUUID();
