@@ -23,7 +23,7 @@ MelodyFetch is not affiliated with, endorsed by, or sponsored by YouTube, Google
 
 An API key does **not** grant permission to download platform media. YouTube's API policies prohibit API clients from downloading or storing copies of YouTube audiovisual content without prior written approval, and prohibit using the API to enable offline downloads or extract audio tracks outside permitted experiences. Therefore, the YouTube Data API is suitable for permitted metadata and platform operations, not as a general-purpose video-download API.
 
-SoundCloud downloads must likewise respect the creator's permissions, SoundCloud's applicable terms, and the capabilities granted by the authorized API. The bot must not bypass DRM, paywalls, login restrictions, geographic restrictions, or other access controls.
+SoundCloud's official API can expose a `download_url` for tracks that are marked downloadable; the field may be absent or null for tracks that are not downloadable. The current developer documentation also describes registered-app credentials and OAuth 2.1, with API quotas and rate limits. This is not a guaranteed free, unlimited download service. The implementation must use the official download capability only when it is actually returned and permitted by the creator and SoundCloud's terms. The bot must not bypass DRM, paywalls, login restrictions, geographic restrictions, or other access controls.
 
 Use MelodyFetch only with content you own, content for which you have permission, or content whose license and platform terms allow the requested download. Users are responsible for ensuring that their use complies with applicable law and platform terms.
 
@@ -50,7 +50,8 @@ The implementation should favor maintained, well-documented components over unkn
 Candidate components (final selection depends on compatibility and platform permissions):
 
 - **Telegram Bot API** for bot interaction and file delivery.
-- **Official platform APIs** for operations they explicitly support.
+- **SoundCloud official API** for track resolution and creator-enabled downloads when the API returns an authorized download asset; API access requires registered app credentials and is rate-limited.
+- **YouTube official API** for permitted metadata and platform operations only. It is not a general media-download API; downloading audiovisual content requires the platform's prior written approval or another explicitly permitted workflow.
 - **FFmpeg** for permitted media processing and stream/container handling.
 - **A maintained job queue and bounded concurrency** to prevent one request from exhausting server resources.
 - **SQLite** for a lightweight standalone deployment, unless the final scale requires another database.
