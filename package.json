@@ -1,0 +1,10 @@
+{
+  "name": "melodyfetch",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bilingual Telegram bot for authorized media downloads",
+  "main": "src/index.js",
+  "scripts": { "start": "node src/index.js", "check": "node --check src/index.js && node --check src/downloader.js" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "dotenv": "^16.4.7", "telegraf": "^4.16.3" }
+}
