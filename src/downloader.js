@@ -137,4 +137,4 @@ async function downloadSoundCloud(url, config) {
   return { file, title, caption, cleanup: () => fs.rm(file, { force: true }) };
 }
 
-module.exports = { downloadYouTube, downloadSoundCloud, assertSupportedUrl, buildYouTubeArgs, getYouTubeErrorMessage };
+module.exports = { downloadYouTube, downloadSoundCloud, assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage };
