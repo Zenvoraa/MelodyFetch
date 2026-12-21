@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+umask 077
 
 REPO="https://github.com/Zenvoraa/MelodyFetch.git"
 APP_DIR="/opt/melodyfetch"
