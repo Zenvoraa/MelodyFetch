@@ -1,47 +1,73 @@
-# MelodyFetch
+# MelodyFetch | ملودی‌فچ
 
-Bilingual Persian/English Telegram bot for authorized YouTube and SoundCloud media workflows.
+ربات تلگرام برای دریافت محتوای مجاز از YouTube و SoundCloud با رابط فارسی و انگلیسی.
 
-## Features
-- Persian and English menus; YouTube quality selection from 240p to 1080p.
-- SoundCloud delivery only when the official API provides a creator-enabled downloadable asset.
-- Optional mandatory channel membership, OFF by default, with administrator controls.
-- Ubuntu/Debian installer, manual setup instructions, updater and uninstaller.
+> **توجه:** فقط محتوایی را دریافت کنید که مالک آن هستید یا اجازهٔ قانونی و صریح برای دریافت آن دارید. این پروژه محدودیت‌های دسترسی، DRM، پرداخت یا ورود به حساب را دور نمی‌زند.
 
-## Installation
+## امکانات
 
-### 1. One-command installation (recommended for Ubuntu/Debian VPS)
+- رابط کاربری فارسی و انگلیسی
+- انتخاب کیفیت ویدیوی یوتیوب از 240p تا 1080p
+- دریافت ترک‌های ساندکلاد فقط در صورتی که API رسمی امکان دانلود آن‌ها را ارائه کند
+- ارسال فایل در تلگرام و پاک‌سازی فایل‌های موقت
+- محدودیت حجم فایل و تعداد پردازش‌های هم‌زمان
+- عضویت اجباری در کانال‌ها به‌صورت اختیاری؛ این قابلیت در حالت پیش‌فرض خاموش است
+- نصب‌کننده، حذف‌کننده و به‌روزرسان مخصوص Ubuntu و Debian
 
-Connect over SSH and run:
+---
+
+## روش‌های نصب
+
+سه روش برای راه‌اندازی وجود دارد. اگر VPS اوبونتو یا دبیان دارید، روش اول ساده‌ترین گزینه است.
+
+### روش اول: نصب خودکار با یک دستور (پیشنهادی)
+
+با SSH به سرور متصل شوید و دستور زیر را اجرا کنید:
 
 ~~~bash
 curl -fsSL https://raw.githubusercontent.com/Zenvoraa/MelodyFetch/main/scripts/install.sh | sudo bash
 ~~~
 
-The installer prepares system dependencies, Node.js, a dedicated Linux user and systemd service, plus an isolated yt-dlp Python environment. It asks for:
-1. Telegram Bot Token from @BotFather (required).
-2. Admin Chat ID(s), comma-separated (optional; required for admin commands).
-3. SoundCloud API Client ID (optional).
+نصب‌کننده به‌صورت خودکار:
+1. پیش‌نیازهای سیستم و Node.js را نصب یا بررسی می‌کند.
+2. کاربر سیستمی جداگانه‌ای به نام \`melodyfetch\` ایجاد می‌کند.
+3. پروژه را در مسیر \`/opt/melodyfetch\` قرار می‌دهد.
+4. محیط مجزای Python و ابزار yt-dlp را نصب می‌کند.
+5. وابستگی‌های Node.js را نصب می‌کند.
+6. اطلاعات موردنیاز را از شما می‌پرسد.
+7. سرویس systemd را ایجاد و اجرا می‌کند.
 
-The installer preserves .env, downloads and settings data on reinstall. Enter the bot token only in your trusted SSH terminal.
+اطلاعاتی که هنگام نصب پرسیده می‌شوند:
 
-### 2. Manual installation from repository files
+| اطلاعات | ضروری؟ | توضیح |
+|---|---|---|
+| توکن ربات تلگرام | بله | از ربات [@BotFather](https://t.me/BotFather) دریافت کنید. |
+| شناسه عددی ادمین تلگرام | خیر | برای استفاده از دستورات مدیریتی لازم است؛ چند شناسه را با کاما جدا کنید. |
+| SoundCloud API Client ID | خیر | برای اتصال به API رسمی ساندکلاد لازم است. |
 
-For Ubuntu/Debian VPS with sudo/root access:
+توکن ربات را فقط در ترمینال امن سرور وارد کنید؛ آن را در چت، Issue یا فایل عمومی GitHub قرار ندهید.
+
+**نصب مجدد:** نصب‌کننده در صورت وجود، فایل \`.env\` و پوشه‌های دانلود و تنظیمات را حفظ می‌کند. سرویس قبلی را متوقف و نسخهٔ جدید فایل‌های پروژه را جایگزین می‌کند.
+
+### روش دوم: نصب دستی از فایل‌های مخزن
+
+اگر نمی‌خواهید از نصب‌کننده استفاده کنید، مراحل زیر را روی VPS دارای Ubuntu یا Debian اجرا کنید. به دسترسی sudo یا root نیاز دارید.
+
+**۱. نصب پیش‌نیازها**
 
 ~~~bash
 sudo apt update
 sudo apt install -y git curl ca-certificates python3 python3-venv ffmpeg
 ~~~
 
-Install Node.js 20 or newer from a trusted package source and verify:
+Node.js نسخهٔ 20 یا بالاتر (ترجیحاً نسخهٔ 24) را از یک منبع معتبر نصب کنید و نسخه‌ها را بررسی کنید:
 
 ~~~bash
 node --version
 npm --version
 ~~~
 
-Clone and install:
+**۲. دریافت پروژه و نصب وابستگی‌ها**
 
 ~~~bash
 sudo git clone https://github.com/Zenvoraa/MelodyFetch.git /opt/melodyfetch
@@ -54,32 +80,54 @@ mkdir -p downloads data
 chmod 700 downloads data
 ~~~
 
-Create the environment file and enter your settings:
+**۳. تنظیم اطلاعات ربات**
 
 ~~~bash
 cp .env.example .env
 nano .env
 ~~~
 
-Set at least BOT_TOKEN. Set ADMIN_CHAT_IDS to your numeric Telegram user/chat ID(s), separated by commas. For SoundCloud, set SOUNDCLOUD_CLIENT_ID. Set these paths for the manual installation:
+حداقل مقدار \`BOT_TOKEN\` را وارد کنید. برای مدیریت ربات، شناسه عددی تلگرام خود را در \`ADMIN_CHAT_IDS\` قرار دهید. برای ساندکلاد نیز \`SOUNDCLOUD_CLIENT_ID\` را تنظیم کنید.
+
+در نصب دستی، مسیرهای زیر را هم در فایل \`.env\` قرار دهید:
 
 ~~~dotenv
 DOWNLOAD_DIR=/opt/melodyfetch/downloads
 YTDLP_PATH=/opt/melodyfetch/.venv/bin/yt-dlp
 ~~~
 
-Protect the file and run checks:
+از فایل تنظیمات محافظت کنید:
 
 ~~~bash
 chmod 600 .env
-sudo useradd --system --home-dir /opt/melodyfetch --shell /usr/sbin/nologin melodyfetch 2>/dev/null || true
-sudo chown -R melodyfetch:melodyfetch /opt/melodyfetch
+~~~
+
+**۴. بررسی و اجرای آزمایشی**
+
+~~~bash
 npm run check
 npm test
 npm start
 ~~~
 
-Keep the terminal open while testing; press Ctrl+C to stop. For production, create /etc/systemd/system/melodyfetch.service (adjust User and Group if you use a different Linux account):
+برای متوقف کردن اجرای آزمایشی، کلیدهای Ctrl+C را بزنید.
+
+**۵. اجرای دائمی با systemd (اختیاری)**
+
+برای اجرای دائمی، کاربر سیستمی و مالکیت پوشه را تنظیم کنید:
+
+~~~bash
+sudo useradd --system --home-dir /opt/melodyfetch --shell /usr/sbin/nologin melodyfetch 2>/dev/null || true
+sudo chown -R melodyfetch:melodyfetch /opt/melodyfetch
+~~~
+
+فایل سرویس را بسازید:
+
+~~~bash
+sudo nano /etc/systemd/system/melodyfetch.service
+~~~
+
+محتوای زیر را داخل آن قرار دهید:
 
 ~~~ini
 [Unit]
@@ -107,112 +155,174 @@ UMask=0077
 WantedBy=multi-user.target
 ~~~
 
-Ensure the melodyfetch Linux user exists and owns /opt/melodyfetch, then run:
+اگر از کاربر سیستمی دیگری استفاده می‌کنید، مقادیر \`User\` و \`Group\` را متناسب با آن تغییر دهید. سپس سرویس را فعال کنید:
 
 ~~~bash
 sudo systemctl daemon-reload
 sudo systemctl enable --now melodyfetch
 sudo systemctl status melodyfetch
+~~~
+
+مشاهدهٔ زندهٔ گزارش‌ها:
+
+~~~bash
 sudo journalctl -u melodyfetch -f
 ~~~
 
-If you do not have a dedicated service user, create one or change User and Group to an existing restricted account. Avoid running a public-facing bot as root.
+### روش سوم: نصب روی هاست یا هاست اشتراکی
 
-### 3. Web hosting / shared hosting
+این ربات یک برنامهٔ دائمی Node.js است؛ بنابراین روی هاست معمولی PHP یا هاستی که فقط فایل‌های PHP و HTML اجرا می‌کند قابل راه‌اندازی نیست.
 
-A PHP-only shared hosting plan is not suitable. MelodyFetch is a persistent Node.js application and also requires:
-- Node.js 20+ and permission to run a long-lived process.
-- Python 3 virtual environments and permission to execute yt-dlp.
-- FFmpeg installed and executable.
-- Outbound HTTPS access to Telegram and supported media APIs.
-- A process manager or hosting feature that keeps Node.js running and restarts it.
+هاست شما باید تمام موارد زیر را پشتیبانی کند:
 
-If your provider offers a real Node.js application service, SSH/terminal access, Python and FFmpeg, adapt Method 2 to its application directory and process manager. The exact startup procedure depends on the provider. If persistent processes, Python/FFmpeg or yt-dlp execution are unavailable, use an Ubuntu/Debian VPS instead. A domain name or ordinary PHP hosting alone is not enough.
+- Node.js نسخهٔ 20 یا بالاتر
+- امکان اجرای دائمی برنامه و راه‌اندازی مجدد خودکار آن
+- دسترسی SSH یا ترمینال
+- Python 3 و امکان ساخت virtual environment
+- نصب و اجرای FFmpeg
+- اجازهٔ اجرای yt-dlp
+- اتصال خروجی HTTPS به تلگرام و APIهای موردنیاز
 
-## Mandatory channel membership (optional)
+اگر شرکت هاستینگ شما سرویس واقعی اجرای Node.js به همراه Python و FFmpeg ارائه می‌کند، می‌توانید مراحل روش دوم را با مسیرها و Process Manager همان شرکت تطبیق دهید. دستور اجرای دائمی در هر هاست ممکن است متفاوت باشد.
 
-This feature is OFF by default. When enabled, users must join every configured channel before using the bot.
+اگر هاست شما اجازهٔ اجرای پردازش دائمی، Python یا FFmpeg را نمی‌دهد، از VPS با Ubuntu یا Debian استفاده کنید. داشتن دامنه به‌تنهایی برای اجرای این ربات کافی نیست.
 
-### Setup
-1. Add your bot to each required Telegram channel.
-2. Promote the bot to administrator in every channel. Telegram requires the bot to be an administrator to reliably check other users with getChatMember.
-3. Use public channels with a username, for example @MyUpdatesChannel.
-4. In a private chat with the bot, an administrator whose Telegram ID is listed in ADMIN_CHAT_IDS can manage the feature.
+---
 
-### Admin commands
+## عضویت اجباری در کانال‌ها (اختیاری)
 
-| Command | Description |
+این قابلیت در حالت پیش‌فرض **غیرفعال** است. مدیر ربات می‌تواند آن را فعال کند و چند کانال را به فهرست عضویت اجباری اضافه کند. پس از فعال‌سازی، کاربر باید عضو تمام کانال‌های ثبت‌شده باشد تا بتواند از ربات استفاده کند.
+
+### راه‌اندازی
+
+1. ربات را به کانال موردنظر اضافه کنید.
+2. ربات را در آن کانال ادمین کنید.
+3. برای نسخهٔ فعلی از کانال عمومی دارای نام کاربری استفاده کنید؛ مانند \`@MyUpdatesChannel\`.
+4. شناسه عددی تلگرام مدیر را در متغیر \`ADMIN_CHAT_IDS\` فایل \`.env\` ثبت کنید.
+5. در گفت‌وگوی خصوصی با ربات، دستور \`/admin\` را بفرستید.
+
+### دستورات مدیریتی
+
+| دستور | عملکرد |
 |---|---|
-| /admin | Open admin panel and view status |
-| /addchannel @username | Add a public required-membership channel |
-| /removechannel @username | Remove a channel |
-| /channels | List configured channels |
-| /forcejoin_on | Enable mandatory membership |
-| /forcejoin_off | Disable mandatory membership |
+| \`/admin\` | نمایش پنل مدیریت و وضعیت عضویت اجباری |
+| \`/addchannel @username\` | اضافه کردن کانال به فهرست |
+| \`/removechannel @username\` | حذف کانال از فهرست |
+| \`/channels\` | نمایش کانال‌های ثبت‌شده |
+| \`/forcejoin_on\` | فعال کردن عضویت اجباری |
+| \`/forcejoin_off\` | غیرفعال کردن عضویت اجباری |
 
-You can also enable, disable and list channels with the buttons in /admin. Add channels first, then enable the feature. Users who are not members receive channel links and a Check membership button. Configured admins are exempt.
+در پنل \`/admin\` دکمه‌هایی برای فعال‌سازی، غیرفعال‌سازی و مشاهدهٔ کانال‌ها نیز وجود دارد.
 
-Channel settings are stored in data/settings.json and survive restarts and project updates. Back up this file and .env to preserve configuration. Uninstalling deletes the application directory and these files.
+پس از فعال کردن قابلیت:
+- لینک کانال‌های موردنیاز به کاربر نمایش داده می‌شود.
+- کاربر باید در همهٔ کانال‌ها عضو شود.
+- با زدن دکمهٔ «بررسی عضویت»، وضعیت عضویت دوباره بررسی می‌شود.
+- مدیرانی که در \`ADMIN_CHAT_IDS\` ثبت شده‌اند از این محدودیت مستثنا هستند.
 
-Important: channels are currently added by public @username. The bot must remain an administrator in each channel. If it loses admin rights, membership checks fail closed until permissions are fixed or the channel is removed.
+**نکته مهم:** ربات باید در تمام کانال‌های ثبت‌شده ادمین باقی بماند تا بتواند عضویت کاربران را بررسی کند. اگر دسترسی ادمین ربات حذف شود، بررسی عضویت آن کانال با خطا مواجه می‌شود. تنظیمات کانال‌ها در فایل \`data/settings.json\` ذخیره می‌شوند و با راه‌اندازی مجدد یا به‌روزرسانی معمولی از بین نمی‌روند.
 
-## Uninstall
+---
 
-For one-command deployments:
+## حذف کامل پروژه
+
+برای حذف نسخه‌ای که با نصب‌کننده نصب شده است، دستور زیر را اجرا کنید:
 
 ~~~bash
 curl -fsSL https://raw.githubusercontent.com/Zenvoraa/MelodyFetch/main/scripts/uninstall.sh | sudo bash
 ~~~
 
-Type REMOVE when prompted. This removes the service, dedicated system user, application directory, .env, settings, project virtual environment and downloaded files. Shared system packages (Node.js, Python, FFmpeg, Git and curl) are intentionally retained to avoid breaking other applications.
+برای تأیید حذف باید عبارت \`REMOVE\` را در ترمینال وارد کنید.
 
-## Update
+این اسکریپت موارد زیر را حذف می‌کند:
+- سرویس systemd مربوط به MelodyFetch
+- پوشهٔ پروژه در \`/opt/melodyfetch\`
+- فایل تنظیمات و توکن ربات یعنی \`.env\`
+- تنظیمات عضویت اجباری
+- محیط مجزای Python و وابستگی‌های پروژه
+- فایل‌های دانلودشده
+- کاربر سیستمی اختصاصی MelodyFetch
+
+**برای جلوگیری از آسیب به برنامه‌های دیگر،** بسته‌های مشترک سیستم مانند Node.js، Python، FFmpeg، Git و curl حذف نمی‌شوند.
+
+---
+
+## به‌روزرسانی
+
+برای دریافت آخرین نسخه و راه‌اندازی مجدد سرویس:
 
 ~~~bash
 sudo bash /opt/melodyfetch/scripts/update.sh
 ~~~
 
-The updater refreshes the repository, installs Node.js dependencies, updates yt-dlp and restarts the service. Back up .env and data/settings.json before manual maintenance.
+این اسکریپت مخزن را به‌روزرسانی می‌کند، وابستگی‌های Node.js و yt-dlp را ارتقا می‌دهد و سرویس را مجدداً اجرا می‌کند.
 
-## Management
+پیشنهاد می‌شود پیش از تغییرات دستی، از فایل \`.env\` و پوشهٔ \`data\` نسخهٔ پشتیبان تهیه کنید.
+
+## مدیریت سرویس
+
+بررسی وضعیت:
 
 ~~~bash
 sudo systemctl status melodyfetch
-sudo systemctl restart melodyfetch
-sudo journalctl -u melodyfetch -f
-sudo nano /opt/melodyfetch/.env
 ~~~
 
-Restart after editing .env:
+راه‌اندازی مجدد:
 
 ~~~bash
 sudo systemctl restart melodyfetch
 ~~~
 
-## Configuration
-- BOT_TOKEN: Telegram bot token (required).
-- ADMIN_CHAT_IDS: comma-separated administrator Telegram IDs; required for admin commands.
-- DEFAULT_LANGUAGE: fa or en.
-- MAX_FILE_SIZE_MB: maximum upload size (capped at 49 MB).
-- MAX_CONCURRENT_JOBS: maximum simultaneous download jobs.
-- SOUNDCLOUD_CLIENT_ID: registered SoundCloud API app client ID.
-- DOWNLOAD_DIR and YTDLP_PATH: download and yt-dlp paths.
+مشاهدهٔ گزارش‌ها:
 
-## Requirements
-- Ubuntu 22.04/24.04 or compatible Debian/Ubuntu for automated installation.
-- Node.js 20+, Python 3, FFmpeg, internet access and Telegram Bot Token.
-- SoundCloud API credentials for official SoundCloud integration.
+~~~bash
+sudo journalctl -u melodyfetch -f
+~~~
 
-## Platform and copyright limitations
-- YouTube's official Data API is not a general-purpose media download API. yt-dlp is a third-party tool. Use the YouTube workflow only for content you own or are expressly authorized to download and redistribute, and comply with platform terms and local law.
-- SoundCloud files are sent only when the official API returns a downloadable asset. Non-downloadable tracks are not extracted; the bot does not bypass DRM, login, paywalls, geographic restrictions or access controls.
-- No API or download method is guaranteed free, unlimited or always available.
+ویرایش تنظیمات:
 
-## Security
-- Never share or commit your bot token or API credentials.
-- The installer stores .env with restricted permissions and preserves it on reinstall.
-- Restrict access to data/settings.json; it contains channel configuration.
-- Do not expose tokens in screenshots, logs or support requests.
+~~~bash
+sudo nano /opt/melodyfetch/.env
+~~~
 
-## License
-Choose and add a license before redistributing this project.
+پس از ویرایش فایل \`.env\`، سرویس را Restart کنید.
+
+## متغیرهای تنظیمات
+
+| متغیر | کاربرد |
+|---|---|
+| \`BOT_TOKEN\` | توکن ربات تلگرام؛ ضروری |
+| \`ADMIN_CHAT_IDS\` | شناسه عددی مدیران، جداشده با کاما |
+| \`DEFAULT_LANGUAGE\` | زبان پیش‌فرض: \`fa\` یا \`en\` |
+| \`MAX_FILE_SIZE_MB\` | حداکثر حجم فایل؛ سقف برنامه 49 مگابایت است |
+| \`MAX_CONCURRENT_JOBS\` | حداکثر تعداد پردازش هم‌زمان |
+| \`SOUNDCLOUD_CLIENT_ID\` | شناسه API رسمی ساندکلاد |
+| \`DOWNLOAD_DIR\` | مسیر ذخیرهٔ موقت فایل‌ها |
+| \`YTDLP_PATH\` | مسیر اجرای yt-dlp |
+
+## پیش‌نیازها
+
+- Ubuntu 22.04 یا 24.04 و نسخه‌های سازگار Debian
+- Node.js نسخهٔ 20 یا بالاتر
+- Python 3 و FFmpeg
+- اتصال اینترنت
+- توکن ربات تلگرام
+- اطلاعات API ساندکلاد برای استفاده از قابلیت SoundCloud
+
+## محدودیت‌های سرویس‌ها و حقوق محتوا
+
+- API رسمی YouTube یک API عمومی برای دانلود فایل رسانه‌ای نیست. این پروژه برای بخش یوتیوب از ابزار شخص ثالث yt-dlp استفاده می‌کند. فقط محتوایی را دریافت کنید که مالک آن هستید یا مجوز صریح دریافت آن را دارید و قوانین پلتفرم و قوانین محل زندگی خود را رعایت کنید.
+- دریافت SoundCloud فقط زمانی انجام می‌شود که API رسمی فایل قابل دانلود را ارائه کند. ترک‌هایی که سازنده امکان دانلودشان را فعال نکرده است دریافت نمی‌شوند.
+- این پروژه برای دور زدن DRM، ورود به حساب، پرداخت، محدودیت جغرافیایی یا سایر کنترل‌های دسترسی طراحی نشده است.
+- رایگان یا نامحدود بودن APIها و سرویس‌های خارجی تضمین‌شده نیست.
+
+## امنیت
+
+- توکن ربات و اطلاعات API را در GitHub عمومی منتشر نکنید.
+- فایل \`.env\` باید فقط در اختیار کاربر سیستمی مجاز باشد.
+- دسترسی فایل \`data/settings.json\` را محدود نگه دارید.
+- توکن‌ها را در تصویر صفحه، گزارش خطا یا پیام پشتیبانی ارسال نکنید.
+
+## مجوز
+
+پیش از بازنشر یا استفادهٔ مجدد از این پروژه، مجوز متن‌باز مناسب را به مخزن اضافه کنید.
