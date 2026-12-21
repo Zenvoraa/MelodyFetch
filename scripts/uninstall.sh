@@ -121,8 +121,12 @@ for pkg in "${packages[@]}"; do
   KEPT_PACKAGES+=("$pkg")
 done
 
-log "Removing MelodyFetch tracking metadata."
-if rm -rf -- "$STATE_DIR"; then ok "Tracking metadata removed."; else step_fail "Could not remove $STATE_DIR."; fi
+log "Finalizing dependency tracking metadata."
+if (("${#packages[@]}" == 0)); then
+  if rm -rf -- "$STATE_DIR"; then ok "Tracking metadata removed."; else step_fail "Could not remove $STATE_DIR."; fi
+else
+  warn "Keeping $STATE_DIR because some tracked packages remain. Their manifest is preserved so cleanup can be retried later."
+fi
 
 log "Uninstallation report"
 printf '  Application directory: %s\n' "$([[ ! -e "$APP_DIR" ]] && echo "REMOVED" || echo "STILL EXISTS")"
