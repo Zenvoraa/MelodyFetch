@@ -6,6 +6,7 @@ SERVICE="melodyfetch"
 STATE_DIR="/var/lib/melodyfetch"
 PACKAGE_MANIFEST="$STATE_DIR/apt-packages-installed-by-melodyfetch"
 SOURCE_MANIFEST="$STATE_DIR/apt-source-files-created-by-melodyfetch"
+ARCHIVE_MANIFEST="$STATE_DIR/apt-archive-files-created-by-melodyfetch"
 REMOVED_PACKAGES=()
 KEPT_PACKAGES=()
 FAILED_STEPS=()
@@ -27,6 +28,7 @@ echo " - Removes the app, .env, cookies, downloads, Python venv"
 echo " - Removes the systemd service and dedicated system user"
 echo " - Attempts to purge only APT packages tracked as newly"
 echo "   installed by the MelodyFetch installer"
+echo " - Removes project-scoped npm/Python caches and tracked APT archives"
 echo " - Does NOT run apt autoremove (to avoid removing unrelated apps)"
 echo "============================================================"
 echo
@@ -94,6 +96,19 @@ if id melodyfetch >/dev/null 2>&1; then
   if userdel melodyfetch 2>/dev/null; then ok "System user melodyfetch removed."; else step_fail "Could not remove system user melodyfetch."; fi
 else
   ok "System user melodyfetch was already absent."
+fi
+
+log "Removing only APT package archives created during MelodyFetch installation."
+if [[ -f "$ARCHIVE_MANIFEST" ]]; then
+  while IFS= read -r archive_file; do
+    [[ -n "$archive_file" ]] || continue
+    case "$archive_file" in /var/cache/apt/archives/*.deb) ;; *) warn "Ignoring unexpected archive path in manifest: $archive_file"; continue ;; esac
+    if [[ -f "$archive_file" ]]; then
+      if rm -f -- "$archive_file"; then ok "Removed tracked APT archive: $(basename "$archive_file")"; else step_fail "Could not remove APT archive: $archive_file"; fi
+    fi
+  done < "$ARCHIVE_MANIFEST"
+else
+  warn "No APT archive manifest found; no global APT cache files will be removed."
 fi
 
 log "Removing APT source/key files created by the installer."
