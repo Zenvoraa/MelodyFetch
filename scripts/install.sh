@@ -5,6 +5,8 @@ umask 077
 REPO="https://github.com/Zenvoraa/MelodyFetch.git"
 APP_DIR="/opt/melodyfetch"
 SERVICE="melodyfetch"
+POT_SERVICE="melodyfetch-pot-provider"
+POT_VERSION="2.0.2"
 ENV_FILE="$APP_DIR/.env"
 STATE_DIR="/var/lib/melodyfetch"
 PACKAGE_MANIFEST="$STATE_DIR/apt-packages-installed-by-melodyfetch"
@@ -78,12 +80,12 @@ record_new_apt_files(){
 }
 
 export DEBIAN_FRONTEND=noninteractive
-log "Installing/checking system prerequisites (APT, Node.js, Python, FFmpeg, Git)."
+log "Installing/checking system prerequisites (APT, Node.js 22+, Python, FFmpeg, Git)."
 apt-get update
 apt-get -o "Dir::Cache::archives=$APT_CACHE_TMP" -o "Dir::Cache::archives::partial=$APT_CACHE_TMP/partial" install -y ca-certificates curl git python3 python3-venv ffmpeg
 record_new_apt_packages
 record_new_apt_files
-if ! command -v node >/dev/null 2>&1 || [[ "$(node -p 'Number(process.versions.node.split(".")[0])')" -lt 20 ]]; then
+if ! command -v node >/dev/null 2>&1 || [[ "$(node -p 'Number(process.versions.node.split(".")[0])')" -lt 22 ]]; then
   curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
   apt-get -o "Dir::Cache::archives=$APT_CACHE_TMP" -o "Dir::Cache::archives::partial=$APT_CACHE_TMP/partial" install -y nodejs
   record_new_apt_packages
@@ -127,10 +129,19 @@ fi
 cp -a "$TMP/repo/." "$APP_DIR/"
 mkdir -p "$APP_DIR/downloads" "$APP_DIR/data"
 
-log "Creating the isolated Python environment and installing yt-dlp."
+log "Creating the isolated Python environment and installing yt-dlp plus the PO Token plugin."
 python3 -m venv "$APP_DIR/.venv"
-"$APP_DIR/.venv/bin/pip" install --no-cache-dir --upgrade pip yt-dlp
-ok "Python virtual environment and yt-dlp installed."
+"$APP_DIR/.venv/bin/pip" install --no-cache-dir --upgrade pip yt-dlp "bgutil-ytdlp-pot-provider==$POT_VERSION"
+ok "yt-dlp and bgutil PO Token plugin installed."
+
+log "Building the local PO Token provider (bound to localhost only)."
+git clone --depth 1 --branch "$POT_VERSION" https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git "$APP_DIR/.pot-provider-src"
+(
+  cd "$APP_DIR/.pot-provider-src/server"
+  npm ci
+  npx tsc
+)
+ok "PO Token provider source built."
 
 log "Installing Node.js project dependencies."
 cd "$APP_DIR"
@@ -164,68 +175,45 @@ if ! grep -q '^YOUTUBE_COOKIES_PATH=' "$ENV_FILE"; then
   printf 'YOUTUBE_COOKIES_PATH=\n' >> "$ENV_FILE"
 fi
 
-read -r -p "Configure YouTube cookies now? [Y/n]: " COOKIE_CHOICE </dev/tty
-COOKIE_CHOICE="${COOKIE_CHOICE,,}"
-if [[ -z "$COOKIE_CHOICE" || "$COOKIE_CHOICE" == "y" || "$COOKIE_CHOICE" == "yes" ]]; then
-  COOKIE_TMP="$(mktemp)"
-  COOKIE_FILTERED="$(mktemp)"
-  printf '\n[MelodyFetch] You are now entering the cookie file.\n'
-  printf '[MelodyFetch] Paste the ENTIRE Netscape cookies.txt content now.\n'
-  printf '[MelodyFetch] Input is hidden: pasted lines will NOT appear on screen. This is expected.\n'
-  printf '[MelodyFetch] When the paste is complete, press Enter, then type END_COOKIES on a NEW line and press Enter.\n'
-  printf '[MelodyFetch] You will see a confirmation after END_COOKIES is received.\n\n'
-  COOKIE_END_SEEN=0
-  COOKIE_LINES=0
-  while IFS= read -r -s COOKIE_LINE </dev/tty; do
-    if [[ "$COOKIE_LINE" == "END_COOKIES" ]]; then COOKIE_END_SEEN=1; break; fi
-    printf '%s\n' "$COOKIE_LINE" >> "$COOKIE_TMP"
-    COOKIE_LINES=$((COOKIE_LINES + 1))
-  done
-  [[ "$COOKIE_END_SEEN" -eq 1 ]] || die "Cookie input ended before END_COOKIES. No cookie file was saved."
-  printf '\n[MelodyFetch] END_COOKIES received. %s hidden input lines received. Validating format and filtering domains...\n' "$COOKIE_LINES"
-  if [[ -s "$COOKIE_TMP" ]] && awk -F '\t' '
-    BEGIN { print "# Netscape HTTP Cookie File"; valid=0; auth=0; }
-    /^#/ && substr($0,1,10)!="#HttpOnly_" { next }
-    NF == 7 {
-      domain=$1; sub(/^#HttpOnly_/, "", domain); sub(/^\./, "", domain);
-      allowed=(domain=="youtube.com" || domain=="google.com" || domain=="googlevideo.com" || domain=="youtube-nocookie.com" || domain=="googleusercontent.com");
-      flags=($2=="TRUE" || $2=="FALSE") && ($4=="TRUE" || $4=="FALSE");
-      if (allowed && flags && $3 ~ /^\// && $5 ~ /^[0-9]+$/ && $6 != "" && $7 != "") {
-        print $0; valid++;
-        if ($6=="SID" || $6=="HSID" || $6=="SSID" || $6=="APISID" || $6=="SAPISID" || $6=="__Secure-1PSID" || $6=="__Secure-3PSID" || $6=="__Secure-1PAPISID" || $6=="__Secure-3PAPISID") auth++;
-      }
-    }
-    END { if (valid < 1 || auth < 1) exit 1; printf "%d %d", valid, auth > "/dev/stderr"; }
-  ' "$COOKIE_TMP" > "$COOKIE_FILTERED" 2>"$COOKIE_FILTERED.stats"; then
-    COOKIE_STATS="$(cat "$COOKIE_FILTERED.stats")"
-    install -o melodyfetch -g melodyfetch -m 600 "$COOKIE_FILTERED" "$APP_DIR/cookies.txt"
-    sed -i '/^YOUTUBE_COOKIES_PATH=/d' "$ENV_FILE"
-    printf 'YOUTUBE_COOKIES_PATH=%s/cookies.txt\n' "$APP_DIR" >> "$ENV_FILE"
-    ok "Cookie format validated. Kept only YouTube/Google media domains; $COOKIE_STATS accepted cookie/authentication fields."
-    log "Live session validity cannot be guaranteed during installation; rejected or expired cookies will be reported clearly during download."
-  else
-    die "Cookie validation failed: no valid Netscape rows or no recognized YouTube authentication cookie was found. Nothing was saved. Export a fresh complete cookies.txt and retry."
-  fi
-else
-  if [[ -f "$APP_DIR/cookies.txt" ]]; then
-    sed -i '/^YOUTUBE_COOKIES_PATH=/d' "$ENV_FILE"
-    printf 'YOUTUBE_COOKIES_PATH=%s/cookies.txt\n' "$APP_DIR" >> "$ENV_FILE"
-    ok "Existing private YouTube cookie file preserved."
-  else
-    sed -i '/^YOUTUBE_COOKIES_PATH=/d' "$ENV_FILE"
-    printf 'YOUTUBE_COOKIES_PATH=\n' >> "$ENV_FILE"
-    log "Continuing without YouTube cookies. Some VPS IPs may be challenged by YouTube."
-  fi
-fi
+# Cookie authentication is deliberately disabled by default. Keep any existing
+# cookie file untouched, but do not make downloads depend on a renewable session.
+sed -i '/^YOUTUBE_USE_COOKIES=/d' "$ENV_FILE"
+printf 'YOUTUBE_USE_COOKIES=false\n' >> "$ENV_FILE"
+log "YouTube cookies are disabled by default. The local PO Token provider will be used automatically."
 
 chmod 600 "$ENV_FILE"
 chown -R melodyfetch:melodyfetch "$APP_DIR"
 chmod 600 "$ENV_FILE"
+cat > "/etc/systemd/system/$POT_SERVICE.service" <<EOF
+[Unit]
+Description=MelodyFetch YouTube PO Token Provider
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=melodyfetch
+Group=melodyfetch
+WorkingDirectory=$APP_DIR/.pot-provider-src/server
+ExecStart=/usr/bin/node $APP_DIR/.pot-provider-src/server/build/main.js --host 127.0.0.1 --port 4416
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=$APP_DIR/.pot-provider-src/server
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
 cat > "/etc/systemd/system/$SERVICE.service" <<EOF
 [Unit]
 Description=MelodyFetch Telegram Bot
-After=network-online.target
-Wants=network-online.target
+After=network-online.target $POT_SERVICE.service
+Wants=network-online.target $POT_SERVICE.service
 
 [Service]
 Type=simple
@@ -249,15 +237,18 @@ EOF
 
 log "Enabling and starting the service."
 systemctl daemon-reload
+systemctl enable --now "$POT_SERVICE"
+systemctl is-active --quiet "$POT_SERVICE" || die "PO Token provider did not become active. Check: journalctl -u $POT_SERVICE -n 80"
 systemctl enable --now "$SERVICE"
 systemctl is-active --quiet "$SERVICE" || die "Service did not become active. Check: journalctl -u $SERVICE -n 80"
 ok "systemd service is active."
 ok "Configuration file permissions: $(stat -c '%a %U:%G' "$ENV_FILE")."
 log "Installation summary:"
-printf '  App directory: %s\n  Service: %s\n  Newly installed APT packages tracked: %s\n  Tracked package total: %s\n' "$APP_DIR" "$SERVICE" "$NEW_APT_COUNT" "$(wc -l < "$PACKAGE_MANIFEST" | tr -d ' ')"
+printf '  App directory: %s\n  Service: %s\n  PO Token provider: %s (localhost:4416)\n  Newly installed APT packages tracked: %s\n  Tracked package total: %s\n' "$APP_DIR" "$SERVICE" "$POT_SERVICE" "$NEW_APT_COUNT" "$(wc -l < "$PACKAGE_MANIFEST" | tr -d ' ')"
 df -h /
 printf '\n'
 ok "MELODYFETCH INSTALLATION COMPLETED SUCCESSFULLY."
 echo "Service status: systemctl status $SERVICE --no-pager"
 echo "Logs: journalctl -u $SERVICE -f"
+echo "PO Token provider: systemctl status $POT_SERVICE --no-pager"
 echo "Config: $ENV_FILE"
