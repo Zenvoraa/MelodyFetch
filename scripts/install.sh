@@ -40,13 +40,11 @@ npm install --omit=dev
 if [[ -n "$BACKUP" ]]; then cp "$BACKUP" "$ENV_FILE"; fi
 if [[ ! -f "$ENV_FILE" ]]; then
   cat > "$ENV_FILE" <<EOF
-ADMIN_CHAT_IDS=
 DEFAULT_LANGUAGE=fa
 MAX_FILE_SIZE_MB=49
 MAX_CONCURRENT_JOBS=2
 DOWNLOAD_DIR=$APP_DIR/downloads
 YTDLP_PATH=$APP_DIR/.venv/bin/yt-dlp
-SOUNDCLOUD_CLIENT_ID=
 EOF
 fi
 if ! grep -q '^BOT_TOKEN=.' "$ENV_FILE"; then
