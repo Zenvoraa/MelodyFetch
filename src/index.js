@@ -74,7 +74,7 @@ async function checkAccess(ctx) {
 async function showJoinPrompt(ctx) { return ctx.reply(t(ctx).join, joinKeyboard()); }
 
 bot.use(async (ctx, next) => {
-  if (!ctx.from || !ctx.chat || ctx.chat.type !== 'private') return next();
+  if (!ctx.from || !ctx.chat) return next();
   if (!settings.forceJoinEnabled || settings.channels.length === 0 || isAdmin(ctx)) return next();
   if (ctx.callbackQuery && ctx.callbackQuery.data === 'fj_check') return next();
   if (ctx.message && ctx.message.text && ctx.message.text.startsWith('/start')) return next();
