@@ -35,7 +35,6 @@ cp -a "$TMP/repo/." "$APP_DIR/"
 mkdir -p "$APP_DIR/downloads"
 python3 -m venv "$APP_DIR/.venv"
 "$APP_DIR/.venv/bin/pip" install --upgrade pip yt-dlp
-ln -sf "$APP_DIR/.venv/bin/yt-dlp" /usr/local/bin/yt-dlp
 cd "$APP_DIR"
 npm install --omit=dev
 if [[ -n "$BACKUP" ]]; then cp "$BACKUP" "$ENV_FILE"; fi
@@ -51,7 +50,7 @@ DEFAULT_LANGUAGE=fa
 MAX_FILE_SIZE_MB=49
 MAX_CONCURRENT_JOBS=2
 DOWNLOAD_DIR=$APP_DIR/downloads
-YTDLP_PATH=/usr/local/bin/yt-dlp
+YTDLP_PATH=$APP_DIR/.venv/bin/yt-dlp
 SOUNDCLOUD_CLIENT_ID=$SOUNDCLOUD_CLIENT_ID
 EOF
   chmod 600 "$ENV_FILE"
