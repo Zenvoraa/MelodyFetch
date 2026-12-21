@@ -29,6 +29,11 @@ function assertSupportedUrl(raw) {
   return u.toString();
 }
 
+function formatFileSize(bytes) {
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 function buildYouTubeArgs(url, quality, config, output) {
   const height = ({'240p':240,'360p':360,'480p':480,'720p':720,'1080p':1080})[quality] || 720;
   const args = [
@@ -40,6 +45,7 @@ function buildYouTubeArgs(url, quality, config, output) {
     '--max-filesize', `${config.maxFileSizeMb}M`,
     '-f', `bestvideo[height<=${height}]+bestaudio/best[height<=${height}]/best`,
     '--merge-output-format', 'mp4',
+    '--print', 'after_move:%(title)s',
     '-o', output
   ];
   if (config.youtubeCookiesPath) args.push('--cookies', config.youtubeCookiesPath);
@@ -57,7 +63,7 @@ async function downloadYouTube(url, quality, config) {
 
   // yt-dlp is used only for content the operator/user is authorized to download.
   // EJS is fetched from the official yt-dlp GitHub repository to solve YouTube JS challenges.
-  await run(config.ytdlpPath, args, 600000);
+  const processResult = await run(config.ytdlpPath, args, 600000);
 
   const candidates = (await fs.readdir(dir)).filter(n => n.startsWith(id + '.') && !n.endsWith('.part'));
   if (!candidates.length) throw new Error('Download completed but no output file was found.');
@@ -67,7 +73,9 @@ async function downloadYouTube(url, quality, config) {
     await fs.rm(file, {force:true});
     throw new Error(`File exceeds Telegram limit (${config.maxFileSizeMb} MB).`);
   }
-  return { file, title: path.basename(file), cleanup: () => fs.rm(file,{force:true}) };
+  const title = processResult.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1) || path.basename(file, path.extname(file));
+  const caption = `🎬 ${title.slice(0, 650)}\n📺 YouTube | کیفیت انتخاب‌شده: ${height}p\n📦 حجم فایل: ${formatFileSize(stat.size)}`;
+  return { file, title, caption, cleanup: () => fs.rm(file,{force:true}) };
 }
 
 async function downloadSoundCloud(url, config) {
@@ -93,7 +101,9 @@ async function downloadSoundCloud(url, config) {
   const buffer = Buffer.from(await media.arrayBuffer());
   if (buffer.length > config.maxFileSizeMb * 1024 * 1024) throw new Error(`File exceeds configured limit (${config.maxFileSizeMb} MB).`);
   await fs.writeFile(file,buffer,{mode:0o600});
-  return {file,title:track.title || 'SoundCloud track',cleanup:()=>fs.rm(file,{force:true})};
+  const title = track.title || 'SoundCloud track';
+  const caption = `🎵 ${title.slice(0, 700)}\n☁️ SoundCloud\n📦 حجم فایل: ${formatFileSize(buffer.length)}`;
+  return {file,title,caption,cleanup:()=>fs.rm(file,{force:true})};
 }
 
 module.exports = { downloadYouTube, downloadSoundCloud, assertSupportedUrl, buildYouTubeArgs };
