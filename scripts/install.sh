@@ -5,10 +5,17 @@ APP_DIR="/opt/melodyfetch"
 SERVICE="melodyfetch"
 ENV_FILE="$APP_DIR/.env"
 BACKUP=""
+STATE_DIR="/var/lib/melodyfetch"
+PACKAGE_MANIFEST="$STATE_DIR/apt-packages-installed-by-melodyfetch"
 log(){ printf '\n[MelodyFetch] %s\n' "$*"; }
 die(){ echo "[ERROR] $*" >&2; exit 1; }
 [[ $EUID -eq 0 ]] || die "Run with sudo or as root."
 command -v apt-get >/dev/null || die "This installer supports Ubuntu/Debian with apt."
+# Snapshot installed packages before installing any prerequisites.
+mkdir -p "$STATE_DIR"
+BEFORE_PACKAGES="$(mktemp)"
+AFTER_PACKAGES="$(mktemp)"
+dpkg-query -W -f='${db:Status-Status} ${binary:Package}\n' 2>/dev/null | awk '$1=="installed"{print $2}' | sort -u > "$BEFORE_PACKAGES"
 command -v git >/dev/null || { apt-get update; DEBIAN_FRONTEND=noninteractive apt-get install -y git; }
 if systemctl is-active --quiet "$SERVICE"; then systemctl stop "$SERVICE"; fi
 if [[ -f "$ENV_FILE" ]]; then
@@ -25,6 +32,11 @@ if ! command -v node >/dev/null || [[ "$(node -p 'Number(process.versions.node.s
   curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
   apt-get install -y nodejs
 fi
+
+dpkg-query -W -f='${db:Status-Status} ${binary:Package}\n' 2>/dev/null | awk '$1=="installed"{print $2}' | sort -u > "$AFTER_PACKAGES"
+comm -13 "$BEFORE_PACKAGES" "$AFTER_PACKAGES" >> "$PACKAGE_MANIFEST"
+sort -u -o "$PACKAGE_MANIFEST" "$PACKAGE_MANIFEST"
+rm -f "$BEFORE_PACKAGES" "$AFTER_PACKAGES"
 id melodyfetch >/dev/null 2>&1 || useradd --system --home-dir "$APP_DIR" --shell /usr/sbin/nologin melodyfetch
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"; if [[ -n "$BACKUP" ]]; then rm -f "$BACKUP"; fi' EXIT
