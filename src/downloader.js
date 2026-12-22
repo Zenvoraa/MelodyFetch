@@ -244,6 +244,7 @@ async function getInstagramProfile(url, config) {
     username: data.uploader_id || data.id || new URL(safeUrl).pathname.split('/').filter(Boolean)[0],
     name: data.uploader || data.channel || data.title || '',
     description: data.description || '',
+    thumbnail: data.thumbnail || (Array.isArray(data.thumbnails) ? data.thumbnails.at(-1)?.url : null) || null,
     followers: data.followers || data.follower_count || null,
     posts: data.playlist_count || data.n_entries || null,
     latestTitle: first.title || '',
