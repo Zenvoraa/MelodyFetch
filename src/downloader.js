@@ -43,7 +43,7 @@ function buildYouTubeArgs(url, quality, config, output) {
     '--js-runtimes', 'node',
     '--remote-components', 'ejs:github',
     '--extractor-args', 'youtube:player-client=mweb,web_safari',
-    '--max-filesize', `${config.maxFileSizeMb}M`,
+    '--max-filesize', `${config.maxDownloadSizeMb || 2048}M`,
     '-f', `bestvideo[height<=${height}]+bestaudio/best[height<=${height}]/best`,
     '--merge-output-format', 'mp4',
     '--print', 'after_move:%(title)s',
