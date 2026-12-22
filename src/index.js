@@ -21,8 +21,8 @@ const config = {
   pythonPath: path.resolve(process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python'),
   galleryDlPath: path.resolve(process.platform === 'win32' ? '.venv/Scripts/gallery-dl.exe' : '.venv/bin/gallery-dl'),
   youtubeUseCookies: false,
-  maxFileSizeMb: Math.max(5, Math.min(1950, Number(process.env.MAX_DOWNLOAD_SIZE_MB || process.env.MAX_YOUTUBE_DOWNLOAD_MB || 1950))),
-  maxDownloadSizeMb: Math.max(5, Math.min(1950, Number(process.env.MAX_DOWNLOAD_SIZE_MB || process.env.MAX_YOUTUBE_DOWNLOAD_MB || 1950)))
+  maxFileSizeMb: Math.max(5, Math.min(1900, Number(process.env.MAX_DOWNLOAD_SIZE_MB || process.env.MAX_YOUTUBE_DOWNLOAD_MB || 1900))),
+  maxDownloadSizeMb: Math.max(5, Math.min(1900, Number(process.env.MAX_DOWNLOAD_SIZE_MB || process.env.MAX_YOUTUBE_DOWNLOAD_MB || 1900)))
 };
 const admins = new Set((process.env.ADMIN_CHAT_IDS || '').split(',').map(x => x.trim()).filter(Boolean));
 const bot = new Telegraf(token, { telegram: { apiRoot: process.env.TELEGRAM_API_ROOT || 'https://api.telegram.org' } });
