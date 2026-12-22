@@ -73,8 +73,6 @@ fi
 if rm -f "/etc/systemd/system/$LOCAL_API_SERVICE.service"; then ok "Local Telegram Bot API unit file removed."; else step_fail "Could not remove Local Telegram Bot API unit file."; fi
 
 log "Removing Local Telegram Bot API binary and its project-owned data."
-if rm -f /usr/local/bin/telegram-bot-api; then ok "Local Telegram Bot API binary removed (or already absent)."; else step_fail "Could not remove /usr/local/bin/telegram-bot-api."; fi
-if rm -rf /var/lib/melodyfetch/telegram-bot-api; then ok "Local Telegram Bot API data directory removed."; else step_fail "Could not remove Local Telegram Bot API data directory."; fi
 
 
 if systemctl daemon-reload; then
