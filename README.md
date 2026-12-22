@@ -96,7 +96,7 @@ sudo chown -R "$USER":"$USER" /opt/melodyfetch
 cd /opt/melodyfetch
 npm install --omit=dev
 python3 -m venv .venv
-.venv/bin/pip install --upgrade pip yt-dlp bgutil-ytdlp-pot-provider==2.0.2
+.venv/bin/pip install --upgrade pip yt-dlp instaloader gallery-dl bgutil-ytdlp-pot-provider==2.0.2
 git clone --depth 1 --branch 2.0.2 https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git .pot-provider-src
 (cd .pot-provider-src/server && npm ci && npx tsc)
 mkdir -p downloads data
@@ -201,7 +201,7 @@ git clone https://github.com/Zenvoraa/MelodyFetch.git
 cd MelodyFetch
 npm install
 py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip yt-dlp
+.\.venv\Scripts\python.exe -m pip install --upgrade pip yt-dlp instaloader gallery-dl
 New-Item -ItemType Directory -Force downloads, data
 Copy-Item .env.example .env
 notepad .env
