@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
 const crypto = require('node:crypto');
 const path = require('node:path');
+const { uploadFileToR2, deleteObjectFromR2, isR2Configured } = require('./storage');
 const { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInstagram, getInstagramProfile, isInstagramProfileUrl, assertSupportedUrl } = require('./downloader');
 
 const token = process.env.BOT_TOKEN;
@@ -27,9 +28,13 @@ const config = {
 const admins = new Set((process.env.ADMIN_CHAT_IDS || '').split(',').map(x => x.trim()).filter(Boolean));
 const bot = new Telegraf(token, { telegram: { apiRoot: process.env.TELEGRAM_API_ROOT || 'https://api.telegram.org' } });
 const busy = new Set();
+const queuedChats = new Set();
+const jobQueue = [];
+let activeDownloadJobs = 0;
 const pendingCookieUpload = new Set();
 const pendingInstagramCookieUpload = new Set();
-const maxConcurrentJobs = Math.max(1, Math.min(5, Number(process.env.MAX_CONCURRENT_JOBS || 2)));
+const maxConcurrentJobs = Math.max(1, Math.min(5, Number(process.env.MAX_CONCURRENT_JOBS || 1)));
+const maxQueuedJobs = Math.max(1, Math.min(100, Number(process.env.MAX_QUEUED_JOBS || 20)));
 const lang = new Map(), platform = new Map(), pendingUrl = new Map(), quality = new Map(), audioChoice = new Map();
 let settings = { forceJoinEnabled: false, channels: [], youtubeCookiesEnabled: false, youtubeCookiesUpdatedAt: null };
 let settingsWrite = Promise.resolve();
@@ -144,6 +149,9 @@ bot.command('language', ctx => ctx.reply('Choose language / زبان را انت
   [Markup.button.callback('فارسی','l_fa'), Markup.button.callback('English','l_en')]
 ])));
 bot.command('cancel', ctx => {
+  const id = String(ctx.chat.id);
+  const queuedIndex = jobQueue.findIndex(job => job.id === id);
+  if (queuedIndex >= 0) { jobQueue.splice(queuedIndex, 1); queuedChats.delete(id); }
   pendingUrl.delete(ctx.chat.id); platform.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id);
   return ctx.reply('Cancelled. / لغو شد.');
 });
@@ -176,7 +184,58 @@ async function saveUploadedFileRecord(chatId, sentMessage, filename, size, platf
   await fileCacheWrite;
   return record;
 }
-bot.command('myfiles', async ctx => {
+
+async function saveCloudFileRecord(chatId, uploaded, filename, size, platformName) {
+  const record = {
+    id: crypto.randomBytes(4).toString('hex'),
+    chatId: String(chatId),
+    storage: 'r2',
+    objectKey: uploaded.objectKey,
+    url: uploaded.url,
+    urlExpiresAt: uploaded.urlExpiresAt,
+    expiresAt: uploaded.expiresAt,
+    filename: String(filename).slice(0, 180),
+    size: Number(size) || 0,
+    platform: platformName,
+    createdAt: new Date().toISOString()
+  };
+  fileCacheWrite = fileCacheWrite.catch(() => {}).then(async () => {
+    await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
+    let cache = [];
+    try { cache = JSON.parse(await fs.readFile(fileCachePath, 'utf8')); if (!Array.isArray(cache)) cache = []; } catch {}
+    cache.push(record);
+    cache = cache.slice(-2000);
+    const temp = fileCachePath + '.' + record.id + '.tmp';
+    await fs.writeFile(temp, JSON.stringify(cache, null, 2) + '\n', { mode: 0o600 });
+    await fs.chmod(temp, 0o600);
+    await fs.rename(temp, fileCachePath);
+  });
+  await fileCacheWrite;
+  return record;
+}
+
+async function cleanupExpiredCloudFiles() {
+  if (!isR2Configured()) return;
+  await fileCacheWrite.catch(() => {});
+  let cache = [];
+  try { cache = JSON.parse(await fs.readFile(fileCachePath, 'utf8')); } catch { return; }
+  if (!Array.isArray(cache)) return;
+  const now = Date.now();
+  const expired = cache.filter(item => item.storage === 'r2' && item.objectKey && Date.parse(item.expiresAt || 0) <= now);
+  for (const item of expired) {
+    try { await deleteObjectFromR2(item.objectKey); }
+    catch (error) { console.error('R2 expiry cleanup failed:', error.message); continue; }
+    cache = cache.filter(entry => entry.id !== item.id);
+  }
+  if (expired.length) {
+    const temp = fileCachePath + '.cleanup.tmp';
+    await fs.writeFile(temp, JSON.stringify(cache, null, 2) + '\n', { mode: 0o600 });
+    await fs.chmod(temp, 0o600);
+    await fs.rename(temp, fileCachePath);
+  }
+}
+
+ bot.command('myfiles', async ctx => {
   let cache = [];
   try { cache = JSON.parse(await fs.readFile(fileCachePath, 'utf8')); } catch {}
   const mine = (Array.isArray(cache) ? cache : []).filter(item => item.chatId === String(ctx.chat.id)).slice(-10).reverse();
@@ -191,6 +250,10 @@ bot.action(/^file_([a-f0-9]{8})$/, async ctx => {
   const item = (Array.isArray(cache) ? cache : []).find(entry => entry.id === ctx.match[1] && entry.chatId === String(ctx.chat.id));
   if (!item) return ctx.reply('این فایل در آرشیو پیدا نشد. / File not found.');
   try {
+    if (item.storage === 'r2') {
+      if (!item.url || Date.parse(item.urlExpiresAt || 0) <= Date.now()) return ctx.reply('لینک این فایل منقضی شده است. / This download link has expired.');
+      return ctx.reply('📥 ' + item.filename + '\\n' + item.url);
+    }
     await ctx.replyWithDocument(item.fileId, { caption: '📎 ' + item.filename });
   } catch (error) {
     console.error('Cached Telegram file resend failed:', error.message);
@@ -394,11 +457,62 @@ async function uploadAndRemember(ctx, file, caption, platformName) {
   return sent;
 }
 
+
+async function uploadLargeFileToCloud(ctx, file, caption, platformName) {
+  if (!isR2Configured()) {
+    throw new Error('این فایل بیشتر از ۵۰ مگابایت است. برای ارسال آن باید فضای Cloudflare R2 را در تنظیمات نصب‌کننده پیکربندی کنی. / Configure Cloudflare R2 to deliver files larger than 50 MB.');
+  }
+  const stat = await fs.stat(file);
+  if (stat.size > config.maxFileSizeMb * 1024 * 1024) {
+    throw new Error('حجم فایل از سقف تنظیم‌شده ' + config.maxFileSizeMb + ' مگابایت بیشتر است. / File exceeds configured download limit.');
+  }
+  const uploaded = await uploadFileToR2(file, path.basename(file));
+  await saveCloudFileRecord(ctx.chat.id, uploaded, path.basename(file), stat.size, platformName);
+  const fa = getLang(ctx) === 'fa';
+  await ctx.reply((fa ? '☁️ فایل حجیم آماده دانلود است:' : '☁️ Your large file is ready:') +
+    '\\n📄 ' + path.basename(file) +
+    '\\n📦 ' + (stat.size / 1024 / 1024).toFixed(1) + ' MB' +
+    '\\n⏳ ' + (fa ? 'اعتبار لینک: ۲۴ ساعت' : 'Link valid for 24 hours') +
+    '\\n\\n' + uploaded.url);
+}
+
+
+async function runScheduledJob(job) {
+  activeDownloadJobs++;
+  busy.add(job.id);
+  try { await job.run(); }
+  catch (error) {
+    console.error('Queued download job failed:', error.message);
+    await job.ctx.reply('پردازش درخواست انجام نشد. / The queued job failed.').catch(() => {});
+  } finally {
+    busy.delete(job.id);
+    activeDownloadJobs--;
+    startNextQueuedJob();
+  }
+}
+function startNextQueuedJob() {
+  while (activeDownloadJobs < maxConcurrentJobs && jobQueue.length) {
+    const next = jobQueue.shift();
+    queuedChats.delete(next.id);
+    void runScheduledJob(next);
+  }
+}
+async function scheduleDownloadJob(ctx, id, run) {
+  if (busy.has(id) || queuedChats.has(id)) return ctx.reply(t(ctx).busy);
+  const job = { ctx, id, run };
+  if (activeDownloadJobs < maxConcurrentJobs) return runScheduledJob(job);
+  if (jobQueue.length >= maxQueuedJobs) {
+    return ctx.reply('صف دانلود پر است؛ کمی بعد دوباره تلاش کن. / Download queue is full. Try again later.');
+  }
+  queuedChats.add(id);
+  jobQueue.push(job);
+  return ctx.reply('⏳ درخواستت در صف دانلود قرار گرفت. جایگاه: ' + jobQueue.length + ' / Your download is queued. Position: ' + jobQueue.length);
+}
+
 async function processLink(ctx,url) {
   if (!url) return;
   const id = String(ctx.chat.id);
-  if (busy.has(id)) return ctx.reply(t(ctx).busy);
-  if (busy.size >= maxConcurrentJobs) return ctx.reply('The bot is busy right now. Please try again shortly. / ربات در حال حاضر مشغول است؛ کمی بعد دوباره تلاش کن.');
+  if (busy.has(id) || queuedChats.has(id)) return ctx.reply(t(ctx).busy);
   let safe, isYt;
   try {
     safe = assertSupportedUrl(url);
@@ -435,9 +549,8 @@ async function processLink(ctx,url) {
     pendingUrl.set(ctx.chat.id,safe);
     return ctx.reply(t(ctx).quality,Markup.inlineKeyboard([['240p','360p'],['480p','720p'],['1080p']].map(row => row.map(q => Markup.button.callback('🎞 '+q,'q_'+q)))));
   }
-  busy.add(id);
+  return scheduleDownloadJob(ctx, id, async () => {
   let result;
-  let allFilesUploaded = false;
   try {
     await ctx.reply(t(ctx).working);
     const downloadConfig = isYt ? { ...config, youtubeUseCookies: settings.youtubeCookiesEnabled && await hasYoutubeCookies() } : config;
@@ -451,16 +564,20 @@ async function processLink(ctx,url) {
     const platformName = isYt ? (audioChoice.get(ctx.chat.id) === true ? 'YouTube Audio' : 'YouTube Video') : (isIg ? 'Instagram' : 'SoundCloud');
     for (let i = 0; i < mediaFiles.length; i++) {
       const caption = i === 0 ? (result.caption || t(ctx).done) : (platformName + ' | ' + (i + 1) + '/' + mediaFiles.length);
-      await uploadAndRemember(ctx, mediaFiles[i], caption, platformName);
+      const stat = await fs.stat(mediaFiles[i]);
+      if (stat.size > 49 * 1024 * 1024) {
+        await uploadLargeFileToCloud(ctx, mediaFiles[i], caption, platformName);
+      } else {
+        await uploadAndRemember(ctx, mediaFiles[i], caption, platformName);
+      }
     }
-    allFilesUploaded = true;
-    await ctx.reply('✅ فایل با موفقیت روی سرورهای تلگرام ذخیره شد. نسخه موقت VPS پس از تکمیل ارسال پاک می‌شود. برای ارسال دوباره از /myfiles استفاده کن.');
+    await ctx.reply('✅ آماده‌سازی و تحویل فایل‌ها انجام شد. برای دیدن فایل‌های قبلی از /myfiles استفاده کن.');
   } catch (e) { await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
   finally {
-    if (result && allFilesUploaded) await result.cleanup().catch(() => {});
-    else if (result) console.error('Upload incomplete; keeping temporary media for retry:', result.file || result.files);
-    busy.delete(id); pendingUrl.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id);
+    if (result) await result.cleanup().catch(() => {});
+    pendingUrl.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id);
   }
+  });
 }
 bot.on('text', async ctx => {
   const value = ctx.message.text.trim();
@@ -478,7 +595,12 @@ bot.on('text', async ctx => {
   } catch { return ctx.reply(t(ctx).bad); }
 });
 bot.catch(err => console.error('Telegram bot error:',err.message));
-loadSettings().then(() => bot.launch().then(() => console.log('MelodyFetch is running.'))).catch(error => {
+loadSettings().then(async () => {
+  await cleanupExpiredCloudFiles().catch(error => console.error('R2 cleanup:', error.message));
+  const cleanupTimer = setInterval(() => cleanupExpiredCloudFiles().catch(error => console.error('R2 cleanup:', error.message)), 10 * 60 * 1000);
+  cleanupTimer.unref?.();
+  return bot.launch().then(() => console.log('MelodyFetch is running.'));
+}).catch(error => {
   console.error('Could not initialize bot settings:',error); process.exit(1);
 });
 process.once('SIGINT',() => bot.stop('SIGINT'));
