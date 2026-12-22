@@ -156,8 +156,9 @@ fi
 printf '%s\n' "$VERSION" > "$APP_DIR/.melodyfetch-ref"
 COMMIT="$(git rev-parse --short HEAD)"
 cp "$ENV_BACKUP" "$APP_DIR/.env"
+sed -i '/^TELEGRAM_API_ID=/d; /^TELEGRAM_API_HASH=/d; /^TELEGRAM_API_ROOT=/d' "$APP_DIR/.env"
 chmod 600 "$APP_DIR/.env"
-ok "Source updated to ref $VERSION (commit $COMMIT); existing settings restored."
+ok "Source updated to ref $VERSION (commit $COMMIT); existing settings restored and legacy Local Bot API credentials removed."
 
 log "Updating Node.js application dependencies."
 npm install --omit=dev --cache "$APP_DIR/.npm-cache"
