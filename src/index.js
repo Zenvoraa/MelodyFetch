@@ -19,6 +19,7 @@ const config = {
 const admins = new Set((process.env.ADMIN_CHAT_IDS || '').split(',').map(x => x.trim()).filter(Boolean));
 const bot = new Telegraf(token);
 const busy = new Set();
+const pendingCookieUpload = new Set();
 const maxConcurrentJobs = Math.max(1, Math.min(5, Number(process.env.MAX_CONCURRENT_JOBS || 2)));
 const lang = new Map(), platform = new Map(), pendingUrl = new Map(), quality = new Map();
 let settings = { forceJoinEnabled: false, channels: [], youtubeCookiesEnabled: false, youtubeCookiesUpdatedAt: null };
@@ -80,6 +81,7 @@ async function hasYoutubeCookies() {
 }
 function youtubeCookieKeyboard() {
   return Markup.inlineKeyboard([
+    [Markup.button.callback('📤 ارسال یا جایگزینی کوکی / Upload','yc_upload')],
     [Markup.button.callback('📊 وضعیت کوکی / Status','yc_status')],
     [Markup.button.callback('🔛 فعال‌سازی / Enable','yc_on'), Markup.button.callback('🔕 غیرفعال‌سازی / Disable','yc_off')],
     [Markup.button.callback('🗑 حذف کوکی / Delete','yc_delete')]
@@ -196,11 +198,16 @@ bot.action(/^adm_fj_(on|off|list)$/, async ctx => {
   if (ctx.match[1] === 'off') { settings.forceJoinEnabled = false; await saveSettings(); return ctx.reply('عضویت اجباری غیرفعال شد.'); }
   return ctx.reply(settings.channels.length ? settings.channels.map((ch,i) => (i+1) + '. ' + ch.title + ' (' + (ch.username || ch.id) + ')').join('\n') : 'هیچ کانالی ثبت نشده است.');
 });
-bot.action(/^yc_(status|on|off|delete)$/, async ctx => {
+bot.action(/^yc_(upload|status|on|off|delete)$/, async ctx => {
   if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; }
   const action = ctx.match[1];
   await ctx.answerCbQuery();
   if (action === 'status') return showYoutubeCookiePanel(ctx);
+  if (action === 'upload') {
+    if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('برای امنیت حساب، کوکی را فقط در گفت‌وگوی خصوصی با ربات ارسال کن.');
+    pendingCookieUpload.add(String(ctx.from.id));
+    return ctx.reply('حالا فایل cookies.txt را به‌صورت Document ارسال کن. پس از دریافت END لازم نیست؛ فقط خود فایل را بفرست. فایل حداکثر ۱ مگابایت باشد.');
+  }
   if (action === 'on') {
     if (!(await hasYoutubeCookies())) return ctx.reply('ابتدا فایل معتبر cookies.txt را ارسال کن.');
     settings.youtubeCookiesEnabled = true; await saveSettings();
@@ -219,6 +226,8 @@ bot.action(/^yc_(status|on|off|delete)$/, async ctx => {
 bot.on('document', async ctx => {
   if (!isAdmin(ctx)) return;
   if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('برای امنیت حساب، فایل کوکی را فقط در گفت‌وگوی خصوصی با ربات ارسال کن.');
+  if (!pendingCookieUpload.has(String(ctx.from.id))) return;
+  pendingCookieUpload.delete(String(ctx.from.id));
   const doc = ctx.message.document;
   const maxBytes = 1024 * 1024;
   if (doc.file_size && doc.file_size > maxBytes) return ctx.reply('حداکثر حجم فایل کوکی ۱ مگابایت است.');
