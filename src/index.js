@@ -214,7 +214,8 @@ bot.action(/^ic_(upload|delete)$/, async ctx => {
   if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('فقط در گفت‌وگوی خصوصی فایل را ارسال کن.');
   pendingInstagramCookieUpload.add(String(ctx.from.id));
   return ctx.reply('فایل Netscape cookies.txt اینستاگرام را به‌صورت Document بفرست. حداکثر حجم ۱ مگابایت.');
-});\nbot.action('adm_yc', async ctx => {
+});
+bot.action('adm_yc', async ctx => {
   if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; }
   await ctx.answerCbQuery();
   return showYoutubeCookiePanel(ctx);
