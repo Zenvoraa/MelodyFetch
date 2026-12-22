@@ -200,6 +200,10 @@ npm run check
 npm test
 ok "Application checks and tests passed."
 
+log "Configuring the official Local Telegram Bot API for large media uploads."
+bash "$APP_DIR/scripts/setup-local-bot-api.sh"
+ok "Local Telegram Bot API setup completed."
+
 prompt_youtube_cookies
 
 log "Applying ownership and starting the provider and bot."
