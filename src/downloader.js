@@ -134,7 +134,7 @@ async function downloadYouTubeAudio(url, config) {
   if (!candidates.length) throw new Error('Audio download completed but no output file was found.');
   const sourceFile = path.join(dir,candidates[0]);
   const outputFile = path.join(dir,id + '.mp3');
-  const maxBytes = (config.maxDownloadSizeMb || config.maxFileSizeMb || 1950) * 1024 * 1024;
+  const maxBytes = (config.maxDownloadSizeMb || config.maxFileSizeMb || 1900) * 1024 * 1024;
   const targetBytes = Math.floor(maxBytes * 0.92);
 
   try {
@@ -187,7 +187,7 @@ function buildSoundCloudArgs(url, config, output) {
   const safeUrl = assertSupportedUrl(url);
   const host = new URL(safeUrl).hostname.toLowerCase().replace(/^www\./, '');
   if (!['soundcloud.com', 'm.soundcloud.com'].includes(host)) throw new Error('Please send a SoundCloud track URL.');
-  return ['--no-playlist','--no-warnings','--restrict-filenames','--max-filesize',String(config.maxDownloadSizeMb || config.maxFileSizeMb || 1950)+'M','-f','bestaudio/best','--print','after_move:%(title)s','-o',output,safeUrl];
+  return ['--no-playlist','--no-warnings','--restrict-filenames','--max-filesize',String(config.maxDownloadSizeMb || config.maxFileSizeMb || 1900)+'M','-f','bestaudio/best','--print','after_move:%(title)s','-o',output,safeUrl];
 }
 
 async function downloadSoundCloud(url, config) {
@@ -211,9 +211,9 @@ async function downloadSoundCloud(url, config) {
   if (!candidates.length) throw new Error('SoundCloud download completed but no output file was found.');
   const file = path.join(dir, candidates[0]);
   const stat = await fs.stat(file);
-  if (stat.size > (config.maxDownloadSizeMb || config.maxFileSizeMb || 1950) * 1024 * 1024) {
+  if (stat.size > (config.maxDownloadSizeMb || config.maxFileSizeMb || 1900) * 1024 * 1024) {
     await fs.rm(file, { force: true });
-    throw new Error('File exceeds configured Telegram Local Bot API limit (' + (config.maxDownloadSizeMb || config.maxFileSizeMb || 1950) + ' MB).');
+    throw new Error('File exceeds configured Telegram Local Bot API limit (' + (config.maxDownloadSizeMb || config.maxFileSizeMb || 1900) + ' MB).');
   }
   const title = processResult.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1) || path.basename(file, path.extname(file));
   const caption = '🎵 ' + title.slice(0, 700) + '\n☁️ SoundCloud\n📦 حجم فایل: ' + formatFileSize(stat.size);
@@ -262,7 +262,7 @@ async function listInstagramMedia(dir, id, config) {
       if (entry.isDirectory()) { await walk(full); continue; }
       if (!entry.isFile() || (id && !entry.name.startsWith(id)) || !allowed.has(path.extname(entry.name).toLowerCase())) continue;
       const stat = await fs.stat(full);
-      if (stat.size > (config.maxDownloadSizeMb || config.maxFileSizeMb || 1950) * 1024 * 1024) { await fs.rm(full, { force: true }); continue; }
+      if (stat.size > (config.maxDownloadSizeMb || config.maxFileSizeMb || 1900) * 1024 * 1024) { await fs.rm(full, { force: true }); continue; }
       files.push(full);
     }
   }
