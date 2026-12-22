@@ -113,7 +113,7 @@ async function downloadYouTube(url, quality, config) {
 
 async function downloadYouTubeAudio(url, config) {
   const safeUrl = assertSupportedUrl(url);
-  const host = new URL(safeUrl).hostname.toLowerCase().replace(/^www\\./, '');
+  const host = new URL(safeUrl).hostname.toLowerCase().replace(/^www\./, '');
   if (!['youtube.com','m.youtube.com','youtu.be','music.youtube.com'].includes(host)) throw new Error('Please send a YouTube URL.');
   const dir = path.resolve(config.downloadDir);
   await fs.mkdir(dir, { recursive: true, mode: 0o700 });
@@ -129,9 +129,9 @@ async function downloadYouTubeAudio(url, config) {
   if (!candidates.length) throw new Error('Audio download completed but no output file was found.');
   const file = path.join(dir,candidates[0]);
   const stat = await fs.stat(file);
-  if (stat.size > config.maxFileSizeMb * 1024 * 1024) { await fs.rm(file,{force:true}); throw new Error(`Audio file exceeds Telegram limit (${config.maxFileSizeMb} MB).`); }
-  const title = processResult.stdout.trim().split(/\\r?\\n/).filter(Boolean).at(-1) || path.basename(file,path.extname(file));
-  const caption = `🎵 ${title.slice(0,650)}\\n🎧 YouTube Audio | بالاترین کیفیت صوتی موجود (بدون تبدیل مجدد)\\n📦 حجم فایل: ${formatFileSize(stat.size)}`;
+  if (stat.size > config.maxFileSizeMb * 1024 * 1024) { await fs.rm(file,{force:true}); throw new Error(\`Audio file exceeds Telegram limit (\${config.maxFileSizeMb} MB).\`); }
+  const title = processResult.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1) || path.basename(file,path.extname(file));
+  const caption = \`🎵 \${title.slice(0,650)}\n🎧 YouTube Audio | بالاترین کیفیت صوتی موجود (بدون تبدیل مجدد)\n📦 حجم فایل: \${formatFileSize(stat.size)}\`;
   return { file,title,caption,cleanup:() => fs.rm(file,{force:true}) };
 }
 
