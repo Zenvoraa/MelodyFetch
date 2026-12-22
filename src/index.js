@@ -239,6 +239,7 @@ bot.on('document', async ctx => {
       return ctx.reply('فایل معتبر Netscape cookies.txt برای YouTube ارسال کن.');
     }
     await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
+    await fs.chmod(dataDir, 0o700);
     const temp = config.youtubeCookiesPath + '.tmp';
     await fs.writeFile(temp, buffer, { mode: 0o600 });
     await fs.chmod(temp, 0o600);
