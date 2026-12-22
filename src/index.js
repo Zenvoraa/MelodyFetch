@@ -2,7 +2,7 @@ require('dotenv').config();
 const { Telegraf, Markup } = require('telegraf');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { downloadYouTube, downloadSoundCloud, assertSupportedUrl } = require('./downloader');
+const { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, assertSupportedUrl } = require('./downloader');
 
 const token = process.env.BOT_TOKEN;
 if (!token) { console.error('BOT_TOKEN is missing.'); process.exit(1); }
@@ -21,7 +21,7 @@ const bot = new Telegraf(token);
 const busy = new Set();
 const pendingCookieUpload = new Set();
 const maxConcurrentJobs = Math.max(1, Math.min(5, Number(process.env.MAX_CONCURRENT_JOBS || 2)));
-const lang = new Map(), platform = new Map(), pendingUrl = new Map(), quality = new Map();
+const lang = new Map(), platform = new Map(), pendingUrl = new Map(), quality = new Map(), audioChoice = new Map();
 let settings = { forceJoinEnabled: false, channels: [], youtubeCookiesEnabled: false, youtubeCookiesUpdatedAt: null };
 let settingsWrite = Promise.resolve();
 
@@ -46,8 +46,8 @@ async function loadSettings() {
 }
 const isAdmin = ctx => admins.has(String(ctx.chat && ctx.chat.id)) || admins.has(String(ctx.from && ctx.from.id));
 const texts = {
-  fa: { welcome:'سلام! به MelodyFetch خوش اومدی. پلتفرم رو انتخاب کن:', yt:'یوتیوب', sc:'ساندکلاد', send:'حالا لینک رو بفرست.', quality:'کیفیت ویدیو رو انتخاب کن:', working:'در حال پردازش لینک مجاز شما…', bad:'لینک معتبر یوتیوب یا ساندکلاد بفرست.', fail:'پردازش انجام نشد:', busy:'یک درخواستت هنوز در حال پردازشه؛ کمی صبر کن.', done:'فایل آماده شد.', legal:'فقط محتوایی را دریافت کن که مالک آن هستی یا اجازه دانلودش را داری.', join:'برای استفاده از ربات، ابتدا در کانال‌های زیر عضو شو و سپس دکمه «بررسی عضویت» را بزن.', joined:'عضویت تأیید شد. حالا می‌توانی از ربات استفاده کنی.', notJoined:'هنوز عضویتت در همه کانال‌ها تأیید نشده. بعد از عضویت دوباره بررسی کن.' },
-  en: { welcome:'Welcome to MelodyFetch. Choose a platform:', yt:'YouTube', sc:'SoundCloud', send:'Now send the link.', quality:'Choose video quality:', working:'Processing your authorized link…', bad:'Send a valid YouTube or SoundCloud URL.', fail:'Could not process:', busy:'You already have a job running. Please wait.', done:'Your file is ready.', legal:'Only download content you own or are authorized to download.', join:'Join all channels below, then tap “Check membership” to use the bot.', joined:'Membership verified. You can now use the bot.', notJoined:'Membership in all required channels has not been verified yet. Join and try again.' }
+  fa: { welcome:'سلام! به MelodyFetch خوش اومدی. پلتفرم رو انتخاب کن:', yt:'یوتیوب', sc:'ساندکلاد', send:'حالا لینک رو بفرست.', quality:'کیفیت ویدیو رو انتخاب کن:', audio:'آیا می‌خواهی فایل صوتی همین ویدیو هم با بالاترین کیفیت موجود دانلود شود؟', audioYes:'بله، فایل صوتی هم دانلود شود', audioNo:'خیر، فقط ویدیو', audioDone:'در حال آماده‌سازی فایل صوتی…', working:'در حال پردازش لینک مجاز شما…', bad:'لینک معتبر یوتیوب یا ساندکلاد بفرست.', fail:'پردازش انجام نشد:', busy:'یک درخواستت هنوز در حال پردازشه؛ کمی صبر کن.', done:'فایل آماده شد.', legal:'فقط محتوایی را دریافت کن که مالک آن هستی یا اجازه دانلودش را داری.', join:'برای استفاده از ربات، ابتدا در کانال‌های زیر عضو شو و سپس دکمه «بررسی عضویت» را بزن.', joined:'عضویت تأیید شد. حالا می‌توانی از ربات استفاده کنی.', notJoined:'هنوز عضویتت در همه کانال‌ها تأیید نشده. بعد از عضویت دوباره بررسی کن.' },
+  en: { welcome:'Welcome to MelodyFetch. Choose a platform:', yt:'YouTube', sc:'SoundCloud', send:'Now send the link.', quality:'Choose video quality:', audio:'Would you also like to download this video’s audio at the best available quality?', audioYes:'Yes, download audio too', audioNo:'No, video only', audioDone:'Preparing the audio file…', working:'Processing your authorized link…', bad:'Send a valid YouTube or SoundCloud URL.', fail:'Could not process:', busy:'You already have a job running. Please wait.', done:'Your file is ready.', legal:'Only download content you own or are authorized to download.', join:'Join all channels below, then tap “Check membership” to use the bot.', joined:'Membership verified. You can now use the bot.', notJoined:'Membership in all required channels has not been verified yet. Join and try again.' }
 };
 const getLang = ctx => lang.get(ctx.chat.id) || (process.env.DEFAULT_LANGUAGE === 'en' ? 'en' : 'fa');
 const t = ctx => texts[getLang(ctx)];
@@ -119,7 +119,7 @@ bot.command('language', ctx => ctx.reply('Choose language / زبان را انت
   [Markup.button.callback('فارسی','l_fa'), Markup.button.callback('English','l_en')]
 ])));
 bot.command('cancel', ctx => {
-  pendingUrl.delete(ctx.chat.id); platform.delete(ctx.chat.id); quality.delete(ctx.chat.id);
+  pendingUrl.delete(ctx.chat.id); platform.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id);
   return ctx.reply('Cancelled. / لغو شد.');
 });
 bot.command('status', ctx => isAdmin(ctx) ? ctx.reply('MelodyFetch is online. / ربات فعال است.') : ctx.reply('Not authorized.'));
@@ -306,7 +306,7 @@ async function processLink(ctx,url) {
   } catch (e) { await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
   finally {
     if (result) await result.cleanup().catch(() => {});
-    busy.delete(id); pendingUrl.delete(ctx.chat.id); quality.delete(ctx.chat.id);
+    busy.delete(id); pendingUrl.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id);
   }
 }
 bot.on('text', async ctx => {
