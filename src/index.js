@@ -209,6 +209,7 @@ async function saveCloudFileRecord(chatId, uploaded, filename, size, platformNam
 
 async function cleanupExpiredCloudFiles() {
   if (!isR2Configured()) return;
+  await fileCacheWrite.catch(() => {});
   let cache = [];
   try { cache = JSON.parse(await fs.readFile(fileCachePath, 'utf8')); } catch { return; }
   if (!Array.isArray(cache)) return;
@@ -511,7 +512,6 @@ async function processLink(ctx,url) {
   }
   busy.add(id);
   let result;
-  let allFilesUploaded = false;
   try {
     await ctx.reply(t(ctx).working);
     const downloadConfig = isYt ? { ...config, youtubeUseCookies: settings.youtubeCookiesEnabled && await hasYoutubeCookies() } : config;
@@ -532,8 +532,7 @@ async function processLink(ctx,url) {
         await uploadAndRemember(ctx, mediaFiles[i], caption, platformName);
       }
     }
-    allFilesUploaded = true;
-    await ctx.reply('✅ پردازش فایل‌ها انجام شد. فایل‌های حجیم از طریق لینک موقت تحویل داده شدند؛ برای مشاهده آرشیو از /myfiles استفاده کن.');
+    await ctx.reply('✅ آماده‌سازی و تحویل فایل‌ها انجام شد. برای دیدن فایل‌های قبلی از /myfiles استفاده کن.');
   } catch (e) { await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
   finally {
     if (result) await result.cleanup().catch(() => {});
