@@ -24,7 +24,7 @@ function assertSupportedUrl(raw) {
   try { u = new URL(raw); } catch { throw new Error('Invalid URL'); }
   const host = u.hostname.toLowerCase().replace(/^www\./, '');
   if (!['youtube.com','m.youtube.com','youtu.be','music.youtube.com','soundcloud.com','m.soundcloud.com','instagram.com','m.instagram.com'].includes(host)) {
-    throw new Error('Only YouTube and SoundCloud links are supported.');
+    throw new Error('Only YouTube, SoundCloud and Instagram links are supported.');
   }
   return u.toString();
 }
@@ -234,7 +234,7 @@ async function getInstagramProfile(url, config) {
   if (!isInstagramProfileUrl(safeUrl)) throw new Error('Please send a public Instagram profile URL.');
   const result = await run(config.ytdlpPath,[
     '--no-warnings','--dump-single-json','--flat-playlist','--playlist-end','1',
-    '--extractor-args','instagram:api=web',safeUrl
+    safeUrl
   ],90000);
   let data;
   try { data = JSON.parse(result.stdout.trim().split(/\r?\n/).at(-1)); }
