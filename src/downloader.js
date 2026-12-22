@@ -23,8 +23,8 @@ function assertSupportedUrl(raw) {
   let u;
   try { u = new URL(raw); } catch { throw new Error('Invalid URL'); }
   const host = u.hostname.toLowerCase().replace(/^www\./, '');
-  if (!['youtube.com','m.youtube.com','youtu.be','music.youtube.com','soundcloud.com','m.soundcloud.com'].includes(host)) {
-    throw new Error('Only YouTube and SoundCloud links are supported.');
+  if (!['youtube.com','m.youtube.com','youtu.be','music.youtube.com','soundcloud.com','m.soundcloud.com','instagram.com','m.instagram.com'].includes(host)) {
+    throw new Error('Only YouTube, SoundCloud and Instagram links are supported.');
   }
   return u.toString();
 }
@@ -220,4 +220,57 @@ async function downloadSoundCloud(url, config) {
   return { file, title, caption, cleanup: () => fs.rm(file, { force: true }) };
 }
 
-module.exports = { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError };
+
+function isInstagramProfileUrl(raw) {
+  const u = new URL(assertSupportedUrl(raw));
+  const host = u.hostname.toLowerCase().replace(/^www\./, '');
+  if (!['instagram.com','m.instagram.com'].includes(host)) return false;
+  const parts = u.pathname.split('/').filter(Boolean);
+  return parts.length === 1 && !['p','reel','reels','tv','stories','explore','accounts'].includes(parts[0].toLowerCase());
+}
+
+async function getInstagramProfile(url, config) {
+  const safeUrl = assertSupportedUrl(url);
+  if (!isInstagramProfileUrl(safeUrl)) throw new Error('Please send a public Instagram profile URL.');
+  const result = await run(config.ytdlpPath,[
+    '--no-warnings','--dump-single-json','--flat-playlist','--playlist-end','1',
+    safeUrl
+  ],90000);
+  let data;
+  try { data = JSON.parse(result.stdout.trim().split(/\r?\n/).at(-1)); }
+  catch { throw new Error('Instagram profile information could not be read. The profile may be private or Instagram may require login.'); }
+  const first = (data.entries || []).find(Boolean) || {};
+  return {
+    username: data.uploader_id || data.id || new URL(safeUrl).pathname.split('/').filter(Boolean)[0],
+    name: data.uploader || data.channel || data.title || '',
+    description: data.description || '',
+    thumbnail: data.thumbnail || (Array.isArray(data.thumbnails) ? data.thumbnails.at(-1)?.url : null) || null,
+    followers: data.followers || data.follower_count || null,
+    posts: data.playlist_count || data.n_entries || null,
+    latestTitle: first.title || '',
+    latestUrl: first.url || first.webpage_url || ''
+  };
+}
+
+async function downloadInstagram(url, config) {
+  const safeUrl = assertSupportedUrl(url);
+  const u = new URL(safeUrl);
+  const host = u.hostname.toLowerCase().replace(/^www\./, '');
+  if (!['instagram.com','m.instagram.com'].includes(host)) throw new Error('Please send an Instagram URL.');
+  if (isInstagramProfileUrl(safeUrl)) throw new Error('این لینک پروفایل است. ابتدا اطلاعات پروفایل را نمایش می‌دهیم؛ برای دانلود، لینک مستقیم Reel یا Post را ارسال کن.');
+  const dir = path.resolve(config.downloadDir);
+  await fs.mkdir(dir,{recursive:true,mode:0o700});
+  const id = crypto.randomUUID();
+  const output = path.join(dir,id + '.%(ext)s');
+  const args = ['--no-playlist','--no-warnings','--restrict-filenames','--max-filesize',String(config.maxFileSizeMb)+'M','-f','best','--print','after_move:%(title)s','-o',output,safeUrl];
+  const result = await run(config.ytdlpPath,args,600000);
+  const candidates = (await fs.readdir(dir)).filter(n=>n.startsWith(id+'.')&&!n.endsWith('.part'));
+  if (!candidates.length) throw new Error('Instagram download completed but no media file was found.');
+  const file=path.join(dir,candidates[0]);
+  const stat=await fs.stat(file);
+  if(stat.size>config.maxFileSizeMb*1024*1024){await fs.rm(file,{force:true});throw new Error('Instagram file exceeds Telegram limit ('+config.maxFileSizeMb+' MB).');}
+  const title=result.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1)||'Instagram media';
+  return {file,title,caption:'📸 '+title.slice(0,600)+'\nInstagram | حجم: '+formatFileSize(stat.size),cleanup:()=>fs.rm(file,{force:true})};
+}
+
+module.exports = { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInstagram, getInstagramProfile, isInstagramProfileUrl, assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError };

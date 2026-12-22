@@ -2,7 +2,7 @@ require('dotenv').config();
 const { Telegraf, Markup } = require('telegraf');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, assertSupportedUrl } = require('./downloader');
+const { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInstagram, getInstagramProfile, isInstagramProfileUrl, assertSupportedUrl } = require('./downloader');
 
 const token = process.env.BOT_TOKEN;
 if (!token) { console.error('BOT_TOKEN is missing.'); process.exit(1); }
@@ -46,13 +46,14 @@ async function loadSettings() {
 }
 const isAdmin = ctx => admins.has(String(ctx.chat && ctx.chat.id)) || admins.has(String(ctx.from && ctx.from.id));
 const texts = {
-  fa: { welcome:'سلام! به MelodyFetch خوش اومدی. پلتفرم رو انتخاب کن:', yt:'یوتیوب', sc:'ساندکلاد', send:'حالا لینک رو بفرست.', quality:'کیفیت ویدیو رو انتخاب کن:', audio:'چه فرمتی را می‌خواهی دانلود کنی؟', audioYes:'🎬 فقط فایل ویدیویی', audioNo:'🎵 فقط فایل صوتی', audioDone:'در حال آماده‌سازی فایل صوتی…', working:'در حال پردازش لینک مجاز شما…', bad:'لینک معتبر یوتیوب یا ساندکلاد بفرست.', fail:'پردازش انجام نشد:', busy:'یک درخواستت هنوز در حال پردازشه؛ کمی صبر کن.', done:'فایل آماده شد.', legal:'فقط محتوایی را دریافت کن که مالک آن هستی یا اجازه دانلودش را داری.', join:'برای استفاده از ربات، ابتدا در کانال‌های زیر عضو شو و سپس دکمه «بررسی عضویت» را بزن.', joined:'عضویت تأیید شد. حالا می‌توانی از ربات استفاده کنی.', notJoined:'هنوز عضویتت در همه کانال‌ها تأیید نشده. بعد از عضویت دوباره بررسی کن.' },
-  en: { welcome:'Welcome to MelodyFetch. Choose a platform:', yt:'YouTube', sc:'SoundCloud', send:'Now send the link.', quality:'Choose video quality:', audio:'Which format would you like to download?', audioYes:'🎬 Video only', audioNo:'🎵 Audio only', audioDone:'Preparing the audio file…', working:'Processing your authorized link…', bad:'Send a valid YouTube or SoundCloud URL.', fail:'Could not process:', busy:'You already have a job running. Please wait.', done:'Your file is ready.', legal:'Only download content you own or are authorized to download.', join:'Join all channels below, then tap “Check membership” to use the bot.', joined:'Membership verified. You can now use the bot.', notJoined:'Membership in all required channels has not been verified yet. Join and try again.' }
+  fa: { welcome:'سلام! به MelodyFetch خوش اومدی. پلتفرم رو انتخاب کن:', yt:'یوتیوب', sc:'ساندکلاد', ig:'اینستاگرام', send:'حالا لینک رو بفرست.', quality:'کیفیت ویدیو رو انتخاب کن:', audio:'چه فرمتی را می‌خواهی دانلود کنی؟', audioYes:'🎬 فقط فایل ویدیویی', audioNo:'🎵 فقط فایل صوتی', audioDone:'در حال آماده‌سازی فایل صوتی…', working:'در حال پردازش لینک مجاز شما…', bad:'لینک معتبر YouTube، SoundCloud یا Instagram بفرست.', fail:'پردازش انجام نشد:', busy:'یک درخواستت هنوز در حال پردازشه؛ کمی صبر کن.', done:'فایل آماده شد.', legal:'فقط محتوایی را دریافت کن که مالک آن هستی یا اجازه دانلودش را داری.', join:'برای استفاده از ربات، ابتدا در کانال‌های زیر عضو شو و سپس دکمه «بررسی عضویت» را بزن.', joined:'عضویت تأیید شد. حالا می‌توانی از ربات استفاده کنی.', notJoined:'هنوز عضویتت در همه کانال‌ها تأیید نشده. بعد از عضویت دوباره بررسی کن.' },
+  en: { welcome:'Welcome to MelodyFetch. Choose a platform:', yt:'YouTube', sc:'SoundCloud', ig:'Instagram', send:'Now send the link.', quality:'Choose video quality:', audio:'Which format would you like to download?', audioYes:'🎬 Video only', audioNo:'🎵 Audio only', audioDone:'Preparing the audio file…', working:'Processing your authorized link…', bad:'Send a valid YouTube, SoundCloud, or Instagram URL.', fail:'Could not process:', busy:'You already have a job running. Please wait.', done:'Your file is ready.', legal:'Only download content you own or are authorized to download.', join:'Join all channels below, then tap “Check membership” to use the bot.', joined:'Membership verified. You can now use the bot.', notJoined:'Membership in all required channels has not been verified yet. Join and try again.' }
 };
 const getLang = ctx => lang.get(ctx.chat.id) || (process.env.DEFAULT_LANGUAGE === 'en' ? 'en' : 'fa');
 const t = ctx => texts[getLang(ctx)];
 const menu = ctx => Markup.inlineKeyboard([
-  [Markup.button.callback('▶️ YouTube','p_yt'), Markup.button.callback('☁️ SoundCloud','p_sc')],
+  [Markup.button.callback('▶️ YouTube','p_yt')],
+  [Markup.button.callback('📸 Instagram','p_ig'), Markup.button.callback('☁️ SoundCloud','p_sc')],
   [Markup.button.callback('🇮🇷 فارسی','l_fa'), Markup.button.callback('🇬🇧 English','l_en')]
 ]);
 function joinKeyboard() {
@@ -273,7 +274,7 @@ bot.action('fj_check', async ctx => {
   await ctx.reply(t(ctx).notJoined); return showJoinPrompt(ctx);
 });
 bot.action(/^l_(fa|en)$/, async ctx => { lang.set(ctx.chat.id,ctx.match[1]); await ctx.answerCbQuery(); return ctx.reply(t(ctx).welcome,menu(ctx)); });
-bot.action(/^p_(yt|sc)$/, async ctx => {
+bot.action(/^p_(yt|sc|ig)$/, async ctx => {
   platform.set(ctx.chat.id,ctx.match[1]); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id); pendingUrl.delete(ctx.chat.id);
   await ctx.answerCbQuery(); return ctx.reply(t(ctx).send);
 });
@@ -296,14 +297,33 @@ async function processLink(ctx,url) {
     safe = assertSupportedUrl(url);
     const host = new URL(safe).hostname.replace(/^www\./,'');
     isYt = ['youtube.com','m.youtube.com','youtu.be','music.youtube.com'].includes(host);
+    var isIg = ['instagram.com','m.instagram.com'].includes(host);
   } catch { return ctx.reply(t(ctx).bad); }
+  if (isIg && isInstagramProfileUrl(safe)) {
+    busy.add(id);
+    try {
+      await ctx.reply(t(ctx).working);
+      const profile = await getInstagramProfile(safe,config);
+      const fa = getLang(ctx) === 'fa';
+      const lines = [fa ? '📸 اطلاعات پروفایل اینستاگرام' : '📸 Instagram profile', '👤 @'+profile.username];
+      if (profile.name) lines.push((fa ? 'نام: ' : 'Name: ')+profile.name);
+      if (profile.followers != null) lines.push((fa ? 'دنبال‌کننده‌ها: ' : 'Followers: ')+profile.followers);
+      if (profile.posts != null) lines.push((fa ? 'تعداد پست‌ها: ' : 'Posts: ')+profile.posts);
+      if (profile.description) lines.push('\n'+profile.description.slice(0,700));
+      lines.push(fa ? '\nبرای دانلود، لینک مستقیم یک Reel یا Post را ارسال کن.' : '\nTo download media, send a direct Reel or Post URL.');
+      const caption = lines.join('\n');
+      if (profile.thumbnail) return ctx.replyWithPhoto(profile.thumbnail,{caption:caption.slice(0,1000)});
+      return ctx.reply(caption);
+    } catch (e) { return ctx.reply(t(ctx).fail+'\n'+String(e.message).slice(0,700)); }
+    finally { busy.delete(id); }
+  }
   if (isYt && !audioChoice.has(ctx.chat.id)) {
     pendingUrl.set(ctx.chat.id,safe); quality.delete(ctx.chat.id);
     return ctx.reply(t(ctx).audio,Markup.inlineKeyboard([[Markup.button.callback(t(ctx).audioYes,'a_video')],[Markup.button.callback(t(ctx).audioNo,'a_audio')]]));
   }
   if (isYt && audioChoice.get(ctx.chat.id) === false && !quality.has(ctx.chat.id)) {
     pendingUrl.set(ctx.chat.id,safe);
-    return ctx.reply(t(ctx).quality,Markup.inlineKeyboard([['240p','360p','480p','720p','1080p'].map(q => Markup.button.callback(q,'q_'+q))]));
+    return ctx.reply(t(ctx).quality,Markup.inlineKeyboard([['240p','360p'],['480p','720p'],['1080p']].map(row => row.map(q => Markup.button.callback('🎞 '+q,'q_'+q)))));
   }
   busy.add(id);
   let result;
@@ -314,7 +334,7 @@ async function processLink(ctx,url) {
       await ctx.reply(t(ctx).audioDone);
       result = await downloadYouTubeAudio(safe,downloadConfig);
     } else {
-      result = isYt ? await downloadYouTube(safe,quality.get(ctx.chat.id) || '720p',downloadConfig) : await downloadSoundCloud(safe,downloadConfig);
+      result = isYt ? await downloadYouTube(safe,quality.get(ctx.chat.id) || '720p',downloadConfig) : (isIg ? await downloadInstagram(safe,downloadConfig) : await downloadSoundCloud(safe,downloadConfig));
     }
     await ctx.replyWithDocument({source:result.file,filename:path.basename(result.file)},{caption:result.caption || t(ctx).done});
   } catch (e) { await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
@@ -332,7 +352,9 @@ bot.on('text', async ctx => {
     const safe = assertSupportedUrl(value);
     const host = new URL(safe).hostname.replace(/^www\./,'');
     const isYt = ['youtube.com','m.youtube.com','youtu.be','music.youtube.com'].includes(host);
-    if ((selected === 'yt' && !isYt) || (selected === 'sc' && isYt)) return ctx.reply(t(ctx).bad);
+    const isSc = ['soundcloud.com','m.soundcloud.com'].includes(host);
+    const isIg = ['instagram.com','m.instagram.com'].includes(host);
+    if ((selected === 'yt' && !isYt) || (selected === 'sc' && !isSc) || (selected === 'ig' && !isIg)) return ctx.reply(t(ctx).bad);
     return processLink(ctx,safe);
   } catch { return ctx.reply(t(ctx).bad); }
 });

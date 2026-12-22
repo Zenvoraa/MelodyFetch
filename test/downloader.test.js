@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError } = require('../src/downloader');
+const { assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError, isInstagramProfileUrl } = require('../src/downloader');
 
 test('accepts supported YouTube and SoundCloud URLs', () => {
   assert.match(assertSupportedUrl('https://youtu.be/abc123'), /youtu\.be/);
@@ -83,4 +83,24 @@ test('SoundCloud uses yt-dlp directly without API keys or browser cookies', () =
 
 test('SoundCloud downloader rejects non-SoundCloud URLs before invoking yt-dlp', () => {
   assert.throws(() => buildSoundCloudArgs('https://example.com/track', { maxFileSizeMb: 49 }, 'downloads/test.%(ext)s'));
+});
+
+
+test('accepts supported Instagram profile, Reel and post URLs', () => {
+  assert.ok(assertSupportedUrl('https://www.instagram.com/example_user/').includes('instagram.com'));
+  assert.ok(assertSupportedUrl('https://www.instagram.com/reel/ABC123/').includes('instagram.com'));
+  assert.ok(assertSupportedUrl('https://www.instagram.com/p/ABC123/').includes('instagram.com'));
+});
+
+test('detects Instagram profile URLs but not media or reserved paths', () => {
+  assert.equal(isInstagramProfileUrl('https://www.instagram.com/example_user/'), true);
+  assert.equal(isInstagramProfileUrl('https://instagram.com/reel/ABC123/'), false);
+  assert.equal(isInstagramProfileUrl('https://instagram.com/p/ABC123/'), false);
+  assert.equal(isInstagramProfileUrl('https://instagram.com/stories/example_user/123/'), false);
+  assert.equal(isInstagramProfileUrl('https://instagram.com/explore/'), false);
+});
+
+test('rejects Instagram lookalike domains', () => {
+  assert.throws(() => assertSupportedUrl('https://instagram.com.example.org/reel/ABC123/'));
+  assert.throws(() => assertSupportedUrl('https://notinstagram.com/example_user/'));
 });
