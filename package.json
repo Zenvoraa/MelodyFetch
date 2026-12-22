@@ -1,6 +1,6 @@
 {
   "name": "melodyfetch",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "description": "Bilingual Telegram downloader for YouTube, SoundCloud and multi-engine Instagram media",
   "main": "src/index.js",
