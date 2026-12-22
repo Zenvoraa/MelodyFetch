@@ -72,11 +72,11 @@ NODE
 prompt_r2_configuration() {
   local answer account bucket access secret tmp
   if grep -q '^R2_ACCOUNT_ID=.' "$ENV_FILE" && grep -q '^R2_BUCKET=.' "$ENV_FILE" && grep -q '^R2_ACCESS_KEY_ID=.' "$ENV_FILE" && grep -q '^R2_SECRET_ACCESS_KEY=.' "$ENV_FILE"; then
-    printf '\\n[MelodyFetch] Cloudflare R2 is already configured. Replace credentials? [y/N]: ' > /dev/tty
+    printf '\n[MelodyFetch] Cloudflare R2 is already configured. Replace credentials? [y/N]: ' > /dev/tty
     IFS= read -r answer < /dev/tty || answer=""
     [[ "$answer" =~ ^[Yy]$ ]] || { ok "Existing Cloudflare R2 settings preserved."; return 0; }
   else
-    printf '\\n[MelodyFetch] Configure Cloudflare R2 for files larger than 50 MB now? [y/N]: ' > /dev/tty
+    printf '\n[MelodyFetch] Configure Cloudflare R2 for files larger than 50 MB now? [y/N]: ' > /dev/tty
     IFS= read -r answer < /dev/tty || answer=""
     [[ "$answer" =~ ^[Yy]$ ]] || { warn "R2 skipped. The standard Telegram Bot API can only receive uploads up to 50 MB; configure R2 later in /opt/melodyfetch/.env."; return 0; }
   fi
@@ -88,13 +88,13 @@ prompt_r2_configuration() {
   IFS= read -r access < /dev/tty
   printf 'R2 Secret Access Key (hidden): ' > /dev/tty
   IFS= read -r -s secret < /dev/tty
-  printf '\\n' > /dev/tty
+  printf '\n' > /dev/tty
   [[ "$account" =~ ^[a-fA-F0-9]{32}$ ]] || die "Cloudflare Account ID must be 32 hexadecimal characters."
   [[ "$bucket" =~ ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$ ]] || die "Invalid R2 bucket name."
   [[ -n "$access" && -n "$secret" ]] || die "R2 access key and secret cannot be empty."
   tmp="$(mktemp)"
   awk '!/^R2_ACCOUNT_ID=/ && !/^R2_BUCKET=/ && !/^R2_ACCESS_KEY_ID=/ && !/^R2_SECRET_ACCESS_KEY=/' "$ENV_FILE" > "$tmp"
-  printf '\\nR2_ACCOUNT_ID=%s\\nR2_BUCKET=%s\\nR2_ACCESS_KEY_ID=%s\\nR2_SECRET_ACCESS_KEY=%s\\nR2_URL_TTL_SECONDS=86400\\nR2_OBJECT_TTL_HOURS=24\\n' "$account" "$bucket" "$access" "$secret" >> "$tmp"
+  printf '\nR2_ACCOUNT_ID=%s\nR2_BUCKET=%s\nR2_ACCESS_KEY_ID=%s\nR2_SECRET_ACCESS_KEY=%s\nR2_URL_TTL_SECONDS=86400\nR2_OBJECT_TTL_HOURS=24\n' "$account" "$bucket" "$access" "$secret" >> "$tmp"
   install -m 600 "$tmp" "$ENV_FILE"
   rm -f "$tmp"
   unset secret
