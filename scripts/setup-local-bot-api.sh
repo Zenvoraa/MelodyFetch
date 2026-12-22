@@ -17,7 +17,7 @@ API_ID="$(get_env TELEGRAM_API_ID)"
 API_HASH="$(get_env TELEGRAM_API_HASH)"
 BOT_TOKEN="$(get_env BOT_TOKEN)"
 [[ -n "$BOT_TOKEN" ]] || die "BOT_TOKEN is missing from .env."
-if [[ -z "$API_ID" || -z "$API_HASH" ]]; then
+if [[ ! "$API_ID" =~ ^[0-9]+$ || "$API_ID" -le 0 || ! "$API_HASH" =~ ^[a-fA-F0-9]{32}$ ]]; then
   echo "Local Bot API requires your own Telegram API credentials from https://my.telegram.org (API development tools)."
   read -r -p "Telegram API ID: " API_ID </dev/tty
   read -r -s -p "Telegram API Hash: " API_HASH </dev/tty; echo
@@ -34,7 +34,7 @@ AFTER="$(mktemp)"
 dpkg-query -W -f='${db:Status-Status} ${binary:Package}\n' 2>/dev/null | awk '$1=="installed"{print $2}' | sort -u > "$BEFORE"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y --no-install-recommends git cmake g++ gperf libssl-dev zlib1g-dev
+apt-get install -y --no-install-recommends git build-essential cmake gperf libssl-dev zlib1g-dev
 dpkg-query -W -f='${db:Status-Status} ${binary:Package}\n' 2>/dev/null | awk '$1=="installed"{print $2}' | sort -u > "$AFTER"
 comm -13 "$BEFORE" "$AFTER" >> "$PACKAGE_MANIFEST"
 sort -u -o "$PACKAGE_MANIFEST" "$PACKAGE_MANIFEST"
