@@ -12,6 +12,8 @@ const settingsFile = path.join(dataDir, 'settings.json');
 const config = {
   downloadDir: path.resolve(process.env.DOWNLOAD_DIR || './downloads'),
   ytdlpPath: process.env.YTDLP_PATH || path.resolve(process.platform === 'win32' ? '.venv/Scripts/yt-dlp.exe' : '.venv/bin/yt-dlp'),
+  pythonPath: path.resolve(process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python3'),
+  galleryDlPath: path.resolve(process.platform === 'win32' ? '.venv/Scripts/gallery-dl.exe' : '.venv/bin/gallery-dl'),
   youtubeCookiesPath: path.join(dataDir, 'youtube-cookies.txt'),
   instagramSessionPath: path.join(dataDir, 'instagram-session.json'),
   instagramSessionUsername: '',
