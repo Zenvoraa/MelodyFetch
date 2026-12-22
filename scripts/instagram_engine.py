@@ -72,6 +72,20 @@ def download(args):
         raise RuntimeError("Instagram returned no downloadable media.")
     emit({"ok": True, "files": saved})
 
+def import_cookies(args):
+    import instaloader
+    import http.cookiejar
+    loader = instaloader.Instaloader(max_connection_attempts=1)
+    jar = http.cookiejar.MozillaCookieJar(args.cookiefile)
+    jar.load(ignore_discard=True, ignore_expires=True)
+    loader.context._session.cookies.update(jar)
+    username = loader.test_login()
+    if not username:
+        raise RuntimeError("The supplied Instagram cookies are not logged in or are expired.")
+    loader.context.username = username
+    loader.save_session_to_file(args.session)
+    emit({"ok": True, "username": username})
+
 def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="action", required=True)
