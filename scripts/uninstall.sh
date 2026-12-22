@@ -170,7 +170,7 @@ printf '  systemd unit: %s\n' "$([[ ! -e "/etc/systemd/system/$SERVICE.service" 
 printf '  Python venv / Node dependencies: %s\n' "$([[ ! -e "$APP_DIR/.venv" && ! -e "$APP_DIR/node_modules" ]] && echo "REMOVED with app directory" || echo "STILL EXISTS")"
 printf '  Node.js dependencies removed with project: %s\n' "${#NODE_DEPENDENCIES[@]}"
 printf '  Python packages removed with virtualenv: %s\n' "${#PYTHON_DEPENDENCIES[@]}"
-printf '  APT packages purged: 0 (system packages intentionally preserved)'
+printf '  APT packages purged: 0 (system packages intentionally preserved)\\n'
 
 if (("${#FAILED_STEPS[@]}" > 0)); then
   printf '  Failed steps: %s\n' "${#FAILED_STEPS[@]}"
