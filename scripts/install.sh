@@ -184,7 +184,7 @@ mkdir -p "$APP_DIR/downloads" "$APP_DIR/data"
 
 log "Creating the isolated Python environment and installing yt-dlp plus the PO Token plugin."
 python3 -m venv "$APP_DIR/.venv"
-"$APP_DIR/.venv/bin/pip" install --no-cache-dir --upgrade pip yt-dlp "bgutil-ytdlp-pot-provider==$POT_VERSION"
+"$APP_DIR/.venv/bin/pip" install --no-cache-dir --upgrade pip yt-dlp instaloader gallery-dl "bgutil-ytdlp-pot-provider==$POT_VERSION"
 ok "yt-dlp and bgutil PO Token plugin installed."
 
 log "Building the local PO Token provider (bound to localhost only)."
