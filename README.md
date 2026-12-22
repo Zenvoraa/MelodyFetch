@@ -357,6 +357,8 @@ curl -fsSL https://raw.githubusercontent.com/Zenvoraa/MelodyFetch/main/scripts/u
 
 ## مدیریت سرویس
 
+بررسی Local Telegram Bot API: `sudo systemctl status melodyfetch-telegram-api --no-pager` و مشاهدهٔ گزارش: `sudo journalctl -u melodyfetch-telegram-api -f`.
+
 Local Telegram Bot API: بررسی وضعیت `sudo systemctl status melodyfetch-telegram-api --no-pager` و گزارش `sudo journalctl -u melodyfetch-telegram-api -f`.
 
 بررسی وضعیت:
