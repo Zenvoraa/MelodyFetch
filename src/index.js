@@ -46,8 +46,8 @@ async function loadSettings() {
 }
 const isAdmin = ctx => admins.has(String(ctx.chat && ctx.chat.id)) || admins.has(String(ctx.from && ctx.from.id));
 const texts = {
-  fa: { welcome:'سلام! به MelodyFetch خوش اومدی. پلتفرم رو انتخاب کن:', yt:'یوتیوب', sc:'ساندکلاد', send:'حالا لینک رو بفرست.', quality:'کیفیت ویدیو رو انتخاب کن:', audio:'آیا می‌خواهی فایل صوتی همین ویدیو هم با بالاترین کیفیت موجود دانلود شود؟', audioYes:'بله، فایل صوتی هم دانلود شود', audioNo:'خیر، فقط ویدیو', audioDone:'در حال آماده‌سازی فایل صوتی…', working:'در حال پردازش لینک مجاز شما…', bad:'لینک معتبر یوتیوب یا ساندکلاد بفرست.', fail:'پردازش انجام نشد:', busy:'یک درخواستت هنوز در حال پردازشه؛ کمی صبر کن.', done:'فایل آماده شد.', legal:'فقط محتوایی را دریافت کن که مالک آن هستی یا اجازه دانلودش را داری.', join:'برای استفاده از ربات، ابتدا در کانال‌های زیر عضو شو و سپس دکمه «بررسی عضویت» را بزن.', joined:'عضویت تأیید شد. حالا می‌توانی از ربات استفاده کنی.', notJoined:'هنوز عضویتت در همه کانال‌ها تأیید نشده. بعد از عضویت دوباره بررسی کن.' },
-  en: { welcome:'Welcome to MelodyFetch. Choose a platform:', yt:'YouTube', sc:'SoundCloud', send:'Now send the link.', quality:'Choose video quality:', audio:'Would you also like to download this video’s audio at the best available quality?', audioYes:'Yes, download audio too', audioNo:'No, video only', audioDone:'Preparing the audio file…', working:'Processing your authorized link…', bad:'Send a valid YouTube or SoundCloud URL.', fail:'Could not process:', busy:'You already have a job running. Please wait.', done:'Your file is ready.', legal:'Only download content you own or are authorized to download.', join:'Join all channels below, then tap “Check membership” to use the bot.', joined:'Membership verified. You can now use the bot.', notJoined:'Membership in all required channels has not been verified yet. Join and try again.' }
+  fa: { welcome:'سلام! به MelodyFetch خوش اومدی. پلتفرم رو انتخاب کن:', yt:'یوتیوب', sc:'ساندکلاد', send:'حالا لینک رو بفرست.', quality:'کیفیت ویدیو رو انتخاب کن:', audio:'چه فرمتی را می‌خواهی دانلود کنی؟', audioYes:'🎬 فقط فایل ویدیویی', audioNo:'🎵 فقط فایل صوتی', audioDone:'در حال آماده‌سازی فایل صوتی…', working:'در حال پردازش لینک مجاز شما…', bad:'لینک معتبر یوتیوب یا ساندکلاد بفرست.', fail:'پردازش انجام نشد:', busy:'یک درخواستت هنوز در حال پردازشه؛ کمی صبر کن.', done:'فایل آماده شد.', legal:'فقط محتوایی را دریافت کن که مالک آن هستی یا اجازه دانلودش را داری.', join:'برای استفاده از ربات، ابتدا در کانال‌های زیر عضو شو و سپس دکمه «بررسی عضویت» را بزن.', joined:'عضویت تأیید شد. حالا می‌توانی از ربات استفاده کنی.', notJoined:'هنوز عضویتت در همه کانال‌ها تأیید نشده. بعد از عضویت دوباره بررسی کن.' },
+  en: { welcome:'Welcome to MelodyFetch. Choose a platform:', yt:'YouTube', sc:'SoundCloud', send:'Now send the link.', quality:'Choose video quality:', audio:'Which format would you like to download?', audioYes:'🎬 Video only', audioNo:'🎵 Audio only', audioDone:'Preparing the audio file…', working:'Processing your authorized link…', bad:'Send a valid YouTube or SoundCloud URL.', fail:'Could not process:', busy:'You already have a job running. Please wait.', done:'Your file is ready.', legal:'Only download content you own or are authorized to download.', join:'Join all channels below, then tap “Check membership” to use the bot.', joined:'Membership verified. You can now use the bot.', notJoined:'Membership in all required channels has not been verified yet. Join and try again.' }
 };
 const getLang = ctx => lang.get(ctx.chat.id) || (process.env.DEFAULT_LANGUAGE === 'en' ? 'en' : 'fa');
 const t = ctx => texts[getLang(ctx)];
@@ -277,12 +277,12 @@ bot.action(/^p_(yt|sc)$/, async ctx => {
   platform.set(ctx.chat.id,ctx.match[1]); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id); pendingUrl.delete(ctx.chat.id);
   await ctx.answerCbQuery(); return ctx.reply(t(ctx).send);
 });
-bot.action(/^q_(240p|360p|480p|720p|1080p)$/, async ctx => {
-  quality.set(ctx.chat.id,ctx.match[1]); audioChoice.delete(ctx.chat.id); await ctx.answerCbQuery();
-  return ctx.reply(t(ctx).audio, Markup.inlineKeyboard([[Markup.button.callback(t(ctx).audioYes,'a_yes')],[Markup.button.callback(t(ctx).audioNo,'a_no')]]));
+bot.action(/^a_(video|audio)$/, async ctx => {
+  audioChoice.set(ctx.chat.id,ctx.match[1] === 'audio'); await ctx.answerCbQuery();
+  return processLink(ctx,pendingUrl.get(ctx.chat.id));
 });
-bot.action(/^a_(yes|no)$/, async ctx => {
-  audioChoice.set(ctx.chat.id,ctx.match[1] === 'yes'); await ctx.answerCbQuery();
+bot.action(/^q_(240p|360p|480p|720p|1080p)$/, async ctx => {
+  quality.set(ctx.chat.id,ctx.match[1]); await ctx.answerCbQuery();
   return processLink(ctx,pendingUrl.get(ctx.chat.id));
 });
 
@@ -297,27 +297,26 @@ async function processLink(ctx,url) {
     const host = new URL(safe).hostname.replace(/^www\./,'');
     isYt = ['youtube.com','m.youtube.com','youtu.be','music.youtube.com'].includes(host);
   } catch { return ctx.reply(t(ctx).bad); }
-  if (isYt && !quality.has(ctx.chat.id)) {
-    pendingUrl.set(ctx.chat.id,safe); audioChoice.delete(ctx.chat.id);
-    return ctx.reply(t(ctx).quality,Markup.inlineKeyboard([['240p','360p','480p','720p','1080p'].map(q => Markup.button.callback(q,'q_'+q))]));
-  }
   if (isYt && !audioChoice.has(ctx.chat.id)) {
+    pendingUrl.set(ctx.chat.id,safe); quality.delete(ctx.chat.id);
+    return ctx.reply(t(ctx).audio,Markup.inlineKeyboard([[Markup.button.callback(t(ctx).audioYes,'a_video')],[Markup.button.callback(t(ctx).audioNo,'a_audio')]]));
+  }
+  if (isYt && audioChoice.get(ctx.chat.id) === false && !quality.has(ctx.chat.id)) {
     pendingUrl.set(ctx.chat.id,safe);
-    return ctx.reply(t(ctx).audio,Markup.inlineKeyboard([[Markup.button.callback(t(ctx).audioYes,'a_yes')],[Markup.button.callback(t(ctx).audioNo,'a_no')]]));
+    return ctx.reply(t(ctx).quality,Markup.inlineKeyboard([['240p','360p','480p','720p','1080p'].map(q => Markup.button.callback(q,'q_'+q))]));
   }
   busy.add(id);
   let result;
   try {
     await ctx.reply(t(ctx).working);
     const downloadConfig = isYt ? { ...config, youtubeUseCookies: settings.youtubeCookiesEnabled && await hasYoutubeCookies() } : config;
-    result = isYt ? await downloadYouTube(safe,quality.get(ctx.chat.id) || '720p',downloadConfig) : await downloadSoundCloud(safe,downloadConfig);
-    await ctx.replyWithDocument({source:result.file,filename:path.basename(result.file)},{caption:result.caption || t(ctx).done});
     if (isYt && audioChoice.get(ctx.chat.id) === true) {
       await ctx.reply(t(ctx).audioDone);
-      const audioResult = await downloadYouTubeAudio(safe,downloadConfig);
-      try { await ctx.replyWithDocument({source:audioResult.file,filename:path.basename(audioResult.file)},{caption:audioResult.caption}); }
-      finally { await audioResult.cleanup().catch(() => {}); }
+      result = await downloadYouTubeAudio(safe,downloadConfig);
+    } else {
+      result = isYt ? await downloadYouTube(safe,quality.get(ctx.chat.id) || '720p',downloadConfig) : await downloadSoundCloud(safe,downloadConfig);
     }
+    await ctx.replyWithDocument({source:result.file,filename:path.basename(result.file)},{caption:result.caption || t(ctx).done});
   } catch (e) { await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
   finally {
     if (result) await result.cleanup().catch(() => {});
