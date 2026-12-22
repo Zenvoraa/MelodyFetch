@@ -33,6 +33,12 @@
 
 ~~~bash
 curl -fsSL https://raw.githubusercontent.com/Zenvoraa/MelodyFetch/main/scripts/install.sh | sudo bash
+
+**انتخاب نسخه هنگام نصب:** برای نصب یک Release مشخص، نام تگ آن را به‌عنوان آرگومان بدهید. برای نمونه نسخهٔ ۲:
+```bash
+curl -fsSL https://raw.githubusercontent.com/Zenvoraa/MelodyFetch/main/scripts/install.sh | sudo bash -s -- v2.0.0
+```
+برای نصب شاخهٔ اصلی (main) همان دستور را بدون آرگومان اجرا کنید. نام نسخه باید دقیقاً با یک تگ Release یا شاخهٔ موجود در GitHub مطابقت داشته باشد؛ مثلاً `v1.0.0` فقط وقتی کار می‌کند که چنین تگی در مخزن وجود داشته باشد.
 ~~~
 
 نصب‌کننده به‌صورت خودکار:
@@ -308,6 +314,12 @@ curl -fsSL https://raw.githubusercontent.com/Zenvoraa/MelodyFetch/main/scripts/u
 
 ~~~bash
 curl -fsSL https://raw.githubusercontent.com/Zenvoraa/MelodyFetch/main/scripts/update.sh | sudo bash
+
+**آپدیت یا برگشت به یک نسخهٔ مشخص:** نام تگ Release را به اسکریپت بدهید:
+```bash
+curl -fsSL https://raw.githubusercontent.com/Zenvoraa/MelodyFetch/main/scripts/update.sh | sudo bash -s -- v2.0.0
+```
+برای برگشت به نسخهٔ ۱، اگر تگ آن در GitHub وجود دارد، نام دقیق تگ نسخهٔ ۱ را جایگزین `v2.0.0` کنید. برای به‌روزرسانی به شاخهٔ اصلی، دستور معمولی بدون آرگومان را اجرا کنید. فایل `.env`، تنظیمات `data`، دانلودها و کوکی‌ها حفظ می‌شوند.
 ~~~
 
 این دستور اسکریپت به‌روزرسانی را اجرا می‌کند. کد برنامه و وابستگی‌ها به‌روز می‌شوند؛ فایل `.env`، تنظیمات `data`، پوشه `downloads` و فایل کوکی موجود حفظ می‌شوند. در پایان آپدیت نیز امکان وارد کردن یا جایگزینی کوکی با همان روش Paste و `END_COOKIES` وجود دارد؛ اگر از این مرحله صرف‌نظر کنید، کوکی و وضعیت فعال/غیرفعال قبلی حفظ می‌شوند.
