@@ -24,7 +24,7 @@ const admins = new Set((process.env.ADMIN_CHAT_IDS || '').split(',').map(x => x.
 const bot = new Telegraf(token);
 const busy = new Set();
 const pendingCookieUpload = new Set();
-const pendingInstagramSession = new Map();
+const pendingInstagramSession = new Set();
 const maxConcurrentJobs = Math.max(1, Math.min(5, Number(process.env.MAX_CONCURRENT_JOBS || 2)));
 const lang = new Map(), platform = new Map(), pendingUrl = new Map(), quality = new Map(), audioChoice = new Map();
 let settings = { forceJoinEnabled: false, channels: [], youtubeCookiesEnabled: false, youtubeCookiesUpdatedAt: null, instagramSessionUsername: null, instagramSessionUpdatedAt: null };
@@ -133,10 +133,8 @@ bot.command('youtube_cookies', ctx => !isAdmin(ctx) ? ctx.reply('Not authorized.
 bot.command('instagram_session', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
   if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('برای امنیت Session، فقط در گفت‌وگوی خصوصی با ربات اقدام کن.');
-  const username = (ctx.message.text.split(/\s+/)[1] || '').trim().replace(/^@/, '');
-  if (!/^[A-Za-z0-9._]{1,30}$/.test(username)) return ctx.reply('فرمت صحیح: /instagram_session YOUR_INSTAGRAM_USERNAME\nسپس فایل Session خروجی Instaloader را به‌صورت Document ارسال کن.');
-  pendingInstagramSession.set(String(ctx.from.id), username);
-  return ctx.reply('اکنون فایل Session خروجی Instaloader برای همین حساب را به‌صورت Document ارسال کن. رمز عبور را برای ربات یا در چت نفرست.');
+  pendingInstagramSession.add(String(ctx.from.id));
+  return ctx.reply('فایل cookies.txt اینستاگرام با فرمت Netscape را به‌صورت Document بفرست. فایل باید از حساب خودت صادر شده باشد؛ رمز عبور را برای ربات نفرست. ربات Session را روی سرور تبدیل و ذخیره می‌کند.');
 });
 bot.command('instagram_session_remove', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
@@ -257,27 +255,44 @@ bot.on('document', async ctx => {
   if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('برای امنیت حساب، فایل کوکی را فقط در گفت‌وگوی خصوصی با ربات ارسال کن.');
   const adminId = String(ctx.from.id);
   if (pendingInstagramSession.has(adminId)) {
-    const username = pendingInstagramSession.get(adminId);
     pendingInstagramSession.delete(adminId);
     const doc = ctx.message.document;
-    if (doc.file_size && doc.file_size > 1024 * 1024) return ctx.reply('فایل Session حداکثر ۱ مگابایت باشد.');
+    if (doc.file_size && doc.file_size > 1024 * 1024) return ctx.reply('فایل کوکی حداکثر ۱ مگابایت باشد.');
+    const tempCookies = config.instagramSessionPath + '.cookies.tmp';
     try {
       const fileUrl = await ctx.telegram.getFileLink(doc.file_id);
       const response = await fetch(fileUrl.href, {signal: AbortSignal.timeout(30000)});
       if (!response.ok) throw new Error('Telegram download failed');
       const buffer = Buffer.from(await response.arrayBuffer());
-      if (!buffer.length || buffer.length > 1024 * 1024) throw new Error('Invalid session size');
-      const parsed = JSON.parse(buffer.toString('utf8'));
-      if (!parsed || typeof parsed !== 'object' || !parsed.session || !parsed.ds_user_id) throw new Error('Not an Instaloader session file');
+      if (!buffer.length || buffer.length > 1024 * 1024) throw new Error('Invalid cookie file size');
+      const content = buffer.toString('utf8');
+      const header = (content.split(/\\r?\\n/,1)[0] || '').replace(/^\\uFEFF/,'').trim();
+      const instagramRows = content.split(/\\r?\\n/).filter(line => {
+        const row = line.startsWith('#HttpOnly_') ? line.slice(10) : line;
+        if (!row || row.startsWith('#')) return false;
+        const fields = row.split('\\t');
+        const domain = (fields[0] || '').replace(/^\\./,'').toLowerCase();
+        return fields.length >= 7 && (domain === 'instagram.com' || domain.endsWith('.instagram.com'));
+      });
+      if (!['# Netscape HTTP Cookie File','# HTTP Cookie File'].includes(header) || !instagramRows.length) {
+        return ctx.reply('یک فایل Netscape cookies.txt معتبر شامل کوکی‌های instagram.com ارسال کن.');
+      }
       await fs.mkdir(dataDir,{recursive:true,mode:0o700}); await fs.chmod(dataDir,0o700);
-      const temp = config.instagramSessionPath + '.tmp';
-      await fs.writeFile(temp,buffer,{mode:0o600}); await fs.chmod(temp,0o600); await fs.rename(temp,config.instagramSessionPath);
-      config.instagramSessionUsername = username; settings.instagramSessionUsername = username; settings.instagramSessionUpdatedAt = new Date().toISOString(); await saveSettings();
-      return ctx.reply('✅ Session اینستاگرام ذخیره شد. برای حذف آن از /instagram_session_remove استفاده کن.');
+      await fs.writeFile(tempCookies,buffer,{mode:0o600}); await fs.chmod(tempCookies,0o600);
+      const result = await runInstagramEngine(['import-cookies','--cookiefile',tempCookies,'--session',config.instagramSessionPath],config,120000);
+      const username = result.username;
+      if (!username) throw new Error('Instagram account could not be identified.');
+      config.instagramSessionUsername = username;
+      settings.instagramSessionUsername = username;
+      settings.instagramSessionUpdatedAt = new Date().toISOString();
+      await saveSettings();
+      return ctx.reply('✅ Session معتبر حساب @'+username+' ساخته و به‌صورت امن ذخیره شد. برای حذف: /instagram_session_remove');
     } catch (error) {
       await fs.rm(config.instagramSessionPath + '.tmp',{force:true}).catch(()=>{});
-      console.error('Instagram session upload failed:',error.message);
-      return ctx.reply('فایل معتبر Session مربوط به Instaloader نیست یا قابل خواندن نیست.');
+      console.error('Instagram session import failed:',error.message);
+      return ctx.reply('وارد کردن Session ناموفق بود. کوکی ممکن است منقضی یا نامعتبر باشد، یا Instagram درخواست را محدود کرده باشد.');
+    } finally {
+      await fs.rm(tempCookies,{force:true}).catch(()=>{});
     }
   }
   if (!pendingCookieUpload.has(String(ctx.from.id))) return;
