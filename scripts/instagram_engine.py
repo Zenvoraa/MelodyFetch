@@ -53,7 +53,7 @@ def download(args):
         for item in loader.get_stories([profile.userid]):
             for node in item.get_items():
                 if str(node.mediaid) == wanted or str(node.mediaid) in wanted:
-                    loader.download_storyitem(node, target=str(target / profile.username))
+                    loader.dirname_pattern = str(target / profile.username)\n                    loader.download_storyitem(node)
                     found = True
                     break
             if found:
