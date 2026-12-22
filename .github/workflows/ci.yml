@@ -21,4 +21,4 @@ jobs:
       - run: npm run check
       - run: node --test
       - name: Validate shell scripts
-        run: bash -n scripts/install.sh scripts/uninstall.sh scripts/update.sh
+        run: bash -n scripts/install.sh scripts/uninstall.sh scripts/update.sh scripts/setup-local-bot-api.sh
