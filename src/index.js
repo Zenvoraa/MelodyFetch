@@ -213,7 +213,8 @@ bot.action(/^ic_(upload|delete)$/, async ctx => {
   if (ctx.match[1] === 'delete') { await fs.rm(config.instagramCookiesPath, { force: true }); return ctx.reply('فایل Session اینستاگرام حذف شد.'); }
   if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('فقط در گفت‌وگوی خصوصی فایل را ارسال کن.');
   pendingInstagramCookieUpload.add(String(ctx.from.id));
-  return ctx.reply('فایل Netscape cookies.txt اینستاگرام را به‌صورت Document بفرست. حداکثر حجم ۱ مگابایت.');\n});\nbot.action('adm_yc', async ctx => {
+  return ctx.reply('فایل Netscape cookies.txt اینستاگرام را به‌صورت Document بفرست. حداکثر حجم ۱ مگابایت.');
+});\nbot.action('adm_yc', async ctx => {
   if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; }
   await ctx.answerCbQuery();
   return showYoutubeCookiePanel(ctx);
