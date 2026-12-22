@@ -33,14 +33,15 @@ prompt_youtube_cookies() {
   while true; do
     COOKIE_TMP="$(mktemp /var/tmp/melodyfetch-cookies.XXXXXX)"
     chmod 600 "$COOKIE_TMP"
-    printf '\nPaste the complete Netscape cookies.txt content. Finish with END_COOKIES on its own line.\nDo not paste your Telegram bot token here.\n' > /dev/tty
-    while IFS= read -r line; do
+    printf '\nPaste the complete Netscape cookies.txt content. Input is hidden. Finish with END_COOKIES on its own line.\nDo not paste your Telegram bot token here.\n' > /dev/tty
+    while IFS= read -r -s line; do
+      printf '\n' > /dev/tty
       line="$(printf '%s' "$line" | tr -d '\r')"
       [[ "$line" == "END_COOKIES" ]] && break
       printf '%s\n' "$line" >> "$COOKIE_TMP"
     done < /dev/tty
     first_line="$(head -n 1 "$COOKIE_TMP" | tr -d '\r' | sed 's/^\xEF\xBB\xBF//')"
-    if { [[ "$first_line" == "# Netscape HTTP Cookie File" ]] || [[ "$first_line" == "# HTTP Cookie File" ]]; } &&
+    if [[ "$(wc -c < "$COOKIE_TMP")" -le 1048576 ]] && { [[ "$first_line" == "# Netscape HTTP Cookie File" ]] || [[ "$first_line" == "# HTTP Cookie File" ]]; } &&
       awk -F '\t' 'NF>=7 {d=$1; sub(/^#HttpOnly_/, "", d); if(d ~ /^#/) next; sub(/^\./, "", d); d=tolower(d); if(d=="youtube.com" || d ~ /\.youtube\.com$/ || d=="google.com" || d ~ /\.google\.com$/) n++} END{exit(n==0)}' "$COOKIE_TMP"; then
       install -d -m 700 "$APP_DIR/data"
       install -m 600 "$COOKIE_TMP" "$APP_DIR/data/youtube-cookies.txt"
