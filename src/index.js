@@ -222,11 +222,11 @@ bot.on('document', async ctx => {
     if (!buffer.length || buffer.length > maxBytes) return ctx.reply('حجم فایل نامعتبر است.');
     const content = buffer.toString('utf8');
     if (content.includes(String.fromCharCode(0))) return ctx.reply('فرمت فایل معتبر نیست.');
-    const rows = content.split(/\\r?\\n/).filter(line => {
+    const rows = content.split(/\r?\n/).filter(line => {
       const row = line.startsWith('#HttpOnly_') ? line.slice(10) : line;
       if (!row || row.startsWith('#')) return false;
-      const fields = row.split('\\t');
-      const domain = (fields[0] || '').replace(/^\\./, '').toLowerCase();
+      const fields = row.split('\t');
+      const domain = (fields[0] || '').replace(/^\./, '').toLowerCase();
       return fields.length >= 7 && (domain === 'youtube.com' || domain.endsWith('.youtube.com') || domain === 'google.com' || domain.endsWith('.google.com'));
     });
     if (!/^# Netscape HTTP Cookie File/m.test(content) || rows.length === 0) {
