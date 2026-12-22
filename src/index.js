@@ -1,6 +1,8 @@
 require('dotenv').config();
 const { Telegraf, Markup } = require('telegraf');
 const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
+const { pipeline } = require('node:stream/promises');
 const path = require('node:path');
 const { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInstagram, getInstagramProfile, isInstagramProfileUrl, assertSupportedUrl } = require('./downloader');
 
@@ -18,7 +20,8 @@ const config = {
   pythonPath: path.resolve(process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python'),
   galleryDlPath: path.resolve(process.platform === 'win32' ? '.venv/Scripts/gallery-dl.exe' : '.venv/bin/gallery-dl'),
   youtubeUseCookies: false,
-  maxFileSizeMb: Math.max(5, Math.min(49, Number(process.env.MAX_FILE_SIZE_MB || 49)))
+  maxFileSizeMb: Math.max(5, Math.min(49, Number(process.env.MAX_FILE_SIZE_MB || 49))),
+  maxDownloadSizeMb: Math.max(49, Math.min(2048, Number(process.env.MAX_YOUTUBE_DOWNLOAD_MB || 2048)))
 };
 const admins = new Set((process.env.ADMIN_CHAT_IDS || '').split(',').map(x => x.trim()).filter(Boolean));
 const bot = new Telegraf(token);
@@ -322,6 +325,35 @@ bot.action(/^q_(240p|360p|480p|720p|1080p)$/, async ctx => {
   return processLink(ctx,pendingUrl.get(ctx.chat.id));
 });
 
+async function sendFileInChunks(ctx, file, caption) {
+  const stat = await fs.stat(file);
+  const chunkBytes = 45 * 1024 * 1024;
+  const total = Math.ceil(stat.size / chunkBytes);
+  const tempDir = path.join(config.downloadDir, '.telegram-chunks');
+  await fs.mkdir(tempDir, { recursive: true, mode: 0o700 });
+  const base = path.basename(file).replace(/[^a-zA-Z0-9._-]/g, '_');
+  for (let index = 0; index < total; index++) {
+    const start = index * chunkBytes;
+    const end = Math.min(stat.size - 1, start + chunkBytes - 1);
+    const partPath = path.join(tempDir, base + '.part' + String(index + 1).padStart(3, '0') + '-of-' + String(total).padStart(3, '3'));
+    try {
+      await pipeline(
+        fsSync.createReadStream(file, { start, end }),
+        fsSync.createWriteStream(partPath, { mode: 0o600 })
+      );
+      const partCaption = (index === 0 && caption ? caption + '\\n\\n' : '') +
+        '📦 بخش ' + (index + 1) + ' از ' + total + ' | ' + (index === 0 ? 'ابتدای فایل' : 'ادامه فایل');
+      await ctx.replyWithDocument(
+        { source: partPath, filename: path.basename(partPath) },
+        { caption: partCaption.slice(0, 1000) }
+      );
+    } finally {
+      await fs.rm(partPath, { force: true }).catch(() => {});
+    }
+  }
+  await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+}
+
 async function processLink(ctx,url) {
   if (!url) return;
   const id = String(ctx.chat.id);
@@ -376,7 +408,14 @@ async function processLink(ctx,url) {
     }
     const mediaFiles = Array.isArray(result.files) ? result.files : [result.file];
     for (let i = 0; i < mediaFiles.length; i++) {
-      await ctx.replyWithDocument({source:mediaFiles[i],filename:path.basename(mediaFiles[i])},{caption:i === 0 ? (result.caption || t(ctx).done) : undefined});
+      const mediaStat = await fs.stat(mediaFiles[i]);
+      if (isYt && mediaStat.size > 49 * 1024 * 1024) {
+        const partCount = Math.ceil(mediaStat.size / (45 * 1024 * 1024));
+        await ctx.reply('حجم ویدیو از سقف ارسال مستقیم تلگرام بیشتر است؛ فایل را به ' + partCount + ' بخش ۴۵ مگابایتی تقسیم می‌کنم. پس از دریافت همه بخش‌ها باید آن‌ها را به ترتیب به هم متصل کنی.');
+        await sendFileInChunks(ctx, mediaFiles[i], result.caption || t(ctx).done);
+      } else {
+        await ctx.replyWithDocument({source:mediaFiles[i],filename:path.basename(mediaFiles[i])},{caption:i === 0 ? (result.caption || t(ctx).done) : undefined});
+      }
     }
   } catch (e) { await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
   finally {
