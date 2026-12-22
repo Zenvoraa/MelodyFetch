@@ -264,14 +264,15 @@ fi
 # Cookie entry is optional during installation; the Telegram admin panel remains available.
 sed -i '/^YOUTUBE_USE_COOKIES=/d' "$ENV_FILE"
 printf 'YOUTUBE_USE_COOKIES=false\n' >> "$ENV_FILE"
+# Capture the previous endpoint before the credential helper writes the Local API URL.
+OLD_ROOT_BEFORE="$(sed -n 's/^TELEGRAM_API_ROOT=//p' "$ENV_FILE" | tail -n 1)"
+OLD_TOKEN_BEFORE="$(sed -n 's/^BOT_TOKEN=//p' "$ENV_FILE" | tail -n 1)"
 prompt_telegram_api_credentials
 prompt_youtube_cookies
 
 # The official Bot API requires logOut before a bot is moved to a local Bot API server.
-OLD_ROOT="$(sed -n 's/^TELEGRAM_API_ROOT=//p' "$ENV_FILE" | tail -n 1)"
-OLD_TOKEN="$(sed -n 's/^BOT_TOKEN=//p' "$ENV_FILE" | tail -n 1)"
-if [[ "$OLD_ROOT" != "http://127.0.0.1:8081" && -n "$OLD_TOKEN" ]]; then
-  LOGOUT_RESULT="$(curl -fsS --max-time 30 -X POST "https://api.telegram.org/bot$OLD_TOKEN/logOut")" || die "Could not log out the bot from the hosted Bot API. Check network access and try again."
+if [[ "$OLD_ROOT_BEFORE" != "http://127.0.0.1:8081" && -n "$OLD_TOKEN_BEFORE" ]]; then
+  LOGOUT_RESULT="$(curl -fsS --max-time 30 -X POST "https://api.telegram.org/bot$OLD_TOKEN_BEFORE/logOut")" || die "Could not log out the bot from the hosted Bot API. Check network access and try again."
   grep -q '"ok"[[:space:]]*:[[:space:]]*true' <<< "$LOGOUT_RESULT" || die "Telegram did not confirm logOut. Response: $LOGOUT_RESULT"
   ok "Bot successfully logged out from Telegram's hosted Bot API."
 fi
