@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError, isInstagramProfileUrl } = require('../src/downloader');
+const { assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError, isInstagramProfileUrl, normalizeInstagramUrl, instagramPathType, buildGalleryDlArgs } = require('../src/downloader');
 
 test('accepts supported YouTube and SoundCloud URLs', () => {
   assert.match(assertSupportedUrl('https://youtu.be/abc123'), /youtu\.be/);
@@ -103,4 +103,24 @@ test('detects Instagram profile URLs but not media or reserved paths', () => {
 test('rejects Instagram lookalike domains', () => {
   assert.throws(() => assertSupportedUrl('https://instagram.com.example.org/reel/ABC123/'));
   assert.throws(() => assertSupportedUrl('https://notinstagram.com/example_user/'));
+});
+
+test('normalizes Instagram share links and strips tracking query parameters', () => {
+  assert.equal(normalizeInstagramUrl('https://www.instagram.com/leomessi?bqrl=tracking'), 'https://www.instagram.com/leomessi/');
+  assert.equal(normalizeInstagramUrl('https://instagram.com/reel/ABC123/?igsh=abc'), 'https://www.instagram.com/reel/ABC123/');
+});
+
+test('classifies Instagram profile, post, reel and story URLs', () => {
+  assert.equal(instagramPathType('https://instagram.com/leomessi/'), 'profile');
+  assert.equal(instagramPathType('https://instagram.com/p/ABC123/'), 'post');
+  assert.equal(instagramPathType('https://instagram.com/reel/ABC123/'), 'post');
+  assert.equal(instagramPathType('https://instagram.com/stories/leomessi/123456/'), 'story');
+});
+
+test('gallery-dl fallback uses the normalized URL and optional account cookie file', () => {
+  const args = buildGalleryDlArgs('https://instagram.com/reel/ABC123/?igsh=tracking', {
+    instagramCookiesPath: '/opt/melodyfetch/data/instagram-cookies.txt'
+  }, '/tmp/instagram-output');
+  assert.deepEqual(args.slice(0, 4), ['--cookies','/opt/melodyfetch/data/instagram-cookies.txt','--directory','/tmp/instagram-output']);
+  assert.equal(args.at(-1), 'https://www.instagram.com/reel/ABC123/');
 });
