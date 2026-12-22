@@ -73,13 +73,16 @@ UMask=0077
 [Install]
 WantedBy=multi-user.target
 EOF
+chown melodyfetch:melodyfetch "$ENV_FILE"
+chmod 600 "$ENV_FILE"
 systemctl daemon-reload
 systemctl enable "$SERVICE"
-systemctl start "$SERVICE"
+systemctl restart "$SERVICE"
 for n in $(seq 1 30); do
-  if curl -fsS http://127.0.0.1:8081/ >/dev/null 2>&1; then break; fi
+  if ss -ltn 2>/dev/null | grep -q '127.0.0.1:8081'; then break; fi
   sleep 2
 done
+ss -ltn 2>/dev/null | grep -q '127.0.0.1:8081' || die "Local Bot API did not open 127.0.0.1:8081; refusing to log out the hosted API."
 # logOut must be called on Telegram's hosted Bot API only once, before switching endpoints.
 ROOT="$(get_env TELEGRAM_API_ROOT)"
 if [[ "$ROOT" != "http://127.0.0.1:8081" ]]; then
