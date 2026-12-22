@@ -2,6 +2,9 @@
 set -Eeuo pipefail
 
 APP_DIR="/opt/melodyfetch"
+REPO="https://github.com/Zenvoraa/MelodyFetch.git"
+VERSION="${1:-main}"
+[[ "$VERSION" == "latest" ]] && VERSION="main"
 SERVICE="melodyfetch"
 POT_SERVICE="melodyfetch-pot-provider"
 POT_VERSION="2.0.2"
@@ -78,6 +81,8 @@ trap cleanup EXIT
 trap on_error ERR
 
 [[ $EUID -eq 0 ]] || die "Run with sudo or as root."
+[[ "$VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || die "Invalid version/ref: $VERSION"
+git ls-remote --exit-code "$REPO" "refs/heads/$VERSION" "refs/tags/$VERSION" >/dev/null 2>&1 || die "Version/ref '$VERSION' was not found on GitHub."
 [[ -d "$APP_DIR/.git" ]] || die "Git checkout not found at $APP_DIR. This updater does not reinstall the project."
 [[ -f "$APP_DIR/.env" ]] || die "Existing .env file is missing; refusing to update without a configuration file."
 command -v git >/dev/null 2>&1 || die "git is missing."
@@ -99,12 +104,18 @@ systemctl stop "$POT_SERVICE" 2>/dev/null || true
 git config --global --add safe.directory "$APP_DIR" || true
 git config --global --add safe.directory "$POT_DIR" || true
 cd "$APP_DIR"
-git fetch --depth 1 origin main
-git reset --hard origin/main
+if git ls-remote --exit-code "$REPO" "refs/heads/$VERSION" >/dev/null 2>&1; then
+  git fetch --depth 1 origin "refs/heads/$VERSION:refs/remotes/origin/$VERSION"
+  git checkout -B "$VERSION" "origin/$VERSION"
+else
+  git fetch --depth 1 origin "refs/tags/$VERSION:refs/tags/$VERSION"
+  git checkout --detach -f "refs/tags/$VERSION"
+fi
+printf '%s\n' "$VERSION" > "$APP_DIR/.melodyfetch-ref"
 COMMIT="$(git rev-parse --short HEAD)"
 cp "$ENV_BACKUP" "$APP_DIR/.env"
 chmod 600 "$APP_DIR/.env"
-ok "Source updated to commit $COMMIT; existing settings restored."
+ok "Source updated to ref $VERSION (commit $COMMIT); existing settings restored."
 
 log "Updating Node.js application dependencies."
 npm install --omit=dev --cache "$APP_DIR/.npm-cache"
