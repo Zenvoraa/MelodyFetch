@@ -15,5 +15,7 @@ jobs:
       - run: npm install
       - run: npm run check
       - run: node --test
+      - name: Validate Instagram Python engine
+        run: python -m py_compile scripts/instagram_engine.py
       - name: Validate shell scripts
         run: bash -n scripts/install.sh scripts/uninstall.sh scripts/update.sh
