@@ -288,6 +288,16 @@ async function getInstagramProfile(url, config) {
   };
 }
 
+async function listFilesRecursive(directory) {
+  const found = [];
+  for (const entry of await fs.readdir(directory,{withFileTypes:true})) {
+    const full = path.join(directory,entry.name);
+    if (entry.isDirectory()) found.push(...await listFilesRecursive(full));
+    else if (entry.isFile()) found.push(full);
+  }
+  return found;
+}
+
 async function downloadInstagram(url, config) {
   const safeUrl = normalizeInstagramUrl(url);
   if (isInstagramProfileUrl(safeUrl)) throw new Error('این لینک پروفایل است؛ اطلاعات پروفایل نمایش داده می‌شود. برای دانلود، لینک Reel، Post یا Story را بفرست.');
@@ -314,7 +324,7 @@ async function downloadInstagram(url, config) {
       },
       async () => {
         engine = 'yt-dlp';
-        await run(config.ytdlpPath, ['--no-playlist','--no-warnings','--restrict-filenames','--max-filesize',String(config.maxFileSizeMb)+'M','-f','best','-o',path.join(workDir,'% (id)s.%(ext)s').replace('% (','%('),safeUrl], 600000);
+        await run(config.ytdlpPath, ['--no-playlist','--no-warnings','--restrict-filenames','--max-filesize',String(config.maxFileSizeMb)+'M','-f','best','-o',path.join(workDir,'%(id)s.%(ext)s'),safeUrl], 600000);
       }
     ];
     let lastError = instaloaderError;
@@ -322,7 +332,7 @@ async function downloadInstagram(url, config) {
       try { await fallback(); break; } catch (error) { lastError = error; }
     }
     if (lastError !== instaloaderError || engine !== 'Instaloader') {
-      files = (await fs.readdir(workDir)).map(name => path.join(workDir,name));
+      files = await listFilesRecursive(workDir);
     } else {
       await fs.rm(workDir,{recursive:true,force:true});
       throw new Error('Instagram download failed with Instaloader and public fallbacks. The content may require a valid session or be restricted. Details: ' + String(lastError.message || lastError).slice(-700));
