@@ -119,20 +119,68 @@ async function downloadYouTubeAudio(url, config) {
   await fs.mkdir(dir, { recursive: true, mode: 0o700 });
   const id = crypto.randomUUID();
   const output = path.join(dir, id + '.%(ext)s');
-  const args = ['--no-playlist','--no-warnings','--restrict-filenames','--js-runtimes','node','--remote-components','ejs:github','--extractor-args','youtube:player-client=mweb,web_safari','--max-filesize',String(config.maxFileSizeMb)+'M','-f','bestaudio/best','--print','after_move:%(title)s','-o',output];
+  const args = ['--no-playlist','--no-warnings','--restrict-filenames','--js-runtimes','node','--remote-components','ejs:github','--extractor-args','youtube:player-client=mweb,web_safari','-f','bestaudio/best','--print','after_move:%(title)s','-o',output];
   if (config.youtubeUseCookies === true && config.youtubeCookiesPath) args.push('--cookies',config.youtubeCookiesPath);
   args.push(safeUrl);
+
   let processResult;
-  try { processResult = await run(config.ytdlpPath,args,600000); }
-  catch (error) { throw new Error(getYouTubeErrorMessage(error,config.youtubeUseCookies === true)); }
+  try {
+    processResult = await run(config.ytdlpPath,args,600000);
+  } catch (error) {
+    throw new Error(getYouTubeErrorMessage(error,config.youtubeUseCookies === true));
+  }
+
   const candidates = (await fs.readdir(dir)).filter(n => n.startsWith(id + '.') && !n.endsWith('.part'));
   if (!candidates.length) throw new Error('Audio download completed but no output file was found.');
-  const file = path.join(dir,candidates[0]);
-  const stat = await fs.stat(file);
-  if (stat.size > config.maxFileSizeMb * 1024 * 1024) { await fs.rm(file,{force:true}); throw new Error('Audio file exceeds Telegram limit (' + config.maxFileSizeMb + ' MB).'); }
-  const title = processResult.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1) || path.basename(file,path.extname(file));
-  const caption = '🎵 ' + title.slice(0,650) + '\n🎧 YouTube Audio | بالاترین کیفیت صوتی موجود (بدون تبدیل مجدد)\n📦 حجم فایل: ' + formatFileSize(stat.size);
-  return { file,title,caption,cleanup:() => fs.rm(file,{force:true}) };
+  const sourceFile = path.join(dir,candidates[0]);
+  const outputFile = path.join(dir,id + '.mp3');
+  const maxBytes = config.maxFileSizeMb * 1024 * 1024;
+  const targetBytes = Math.floor(maxBytes * 0.92);
+
+  try {
+    const probe = await run('ffprobe',['-v','error','-show_entries','format=duration','-of','default=noprint_wrappers=1:nokey=1',sourceFile],30000);
+    const duration = Number(probe.stdout.trim());
+    if (!Number.isFinite(duration) || duration <= 0) throw new Error('Could not determine audio duration.');
+
+    // Choose the highest practical MP3 bitrate that should stay below Telegram's upload limit.
+    const bitrate = Math.min(192, Math.floor((targetBytes * 8 / duration) / 1000));
+    if (bitrate < 32) {
+      throw new Error('This audio is too long to fit into Telegram’s file limit, even at the minimum supported MP3 bitrate.');
+    }
+
+    await run('ffmpeg',[
+      '-hide_banner','-loglevel','error','-y','-i',sourceFile,
+      '-map','0:a:0','-vn','-map_metadata','0',
+      '-codec:a','libmp3lame','-b:a',String(bitrate)+'k',
+      '-id3v2_version','3',outputFile
+    ],600000);
+
+    const stat = await fs.stat(outputFile);
+    if (stat.size > maxBytes) {
+      throw new Error("Compressed audio is still larger than Telegram's " + config.maxFileSizeMb + ' MB limit.');
+    }
+
+    await fs.rm(sourceFile,{force:true});
+    const title = processResult.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1) || path.basename(sourceFile,path.extname(sourceFile));
+    const caption = '🎵 ' + title.slice(0,650) + '\n🎧 YouTube Audio | MP3 با کیفیت ' + bitrate + ' kbps\n📦 حجم فایل: ' + formatFileSize(stat.size);
+    return {
+      file: outputFile,
+      title,
+      caption,
+      cleanup: async () => {
+        await Promise.all([
+          fs.rm(outputFile,{force:true}),
+          fs.rm(sourceFile,{force:true})
+        ]);
+      }
+    };
+  } catch (error) {
+    await Promise.all([
+      fs.rm(sourceFile,{force:true}),
+      fs.rm(outputFile,{force:true})
+    ]);
+    throw error;
+  }
 }
 
 function buildSoundCloudArgs(url, config, output) {
