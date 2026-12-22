@@ -52,10 +52,6 @@ else
 fi
 if rm -f "/etc/systemd/system/$SERVICE.service"; then ok "Service unit file removed."; else step_fail "Could not remove systemd unit file."; fi
 
-log "Removing Local Telegram Bot API binary and its project-owned data."
-if rm -f /usr/local/bin/telegram-bot-api; then ok "Local Telegram Bot API binary removed (or already absent)."; else step_fail "Could not remove /usr/local/bin/telegram-bot-api."; fi
-if rm -rf /var/lib/melodyfetch/telegram-bot-api; then ok "Local Telegram Bot API data directory removed."; else step_fail "Could not remove Local Telegram Bot API data directory."; fi
-
 log "Stopping and removing the local YouTube PO Token provider service."
 if systemctl disable --now "$POT_SERVICE" >/dev/null 2>&1; then
   ok "PO Token provider stopped and disabled (or was already stopped)."
@@ -75,6 +71,11 @@ else
   if systemctl is-active --quiet "$LOCAL_API_SERVICE" 2>/dev/null; then step_fail "Could not stop Local Telegram Bot API."; else ok "Local Telegram Bot API was not running."; fi
 fi
 if rm -f "/etc/systemd/system/$LOCAL_API_SERVICE.service"; then ok "Local Telegram Bot API unit file removed."; else step_fail "Could not remove Local Telegram Bot API unit file."; fi
+
+log "Removing Local Telegram Bot API binary and its project-owned data."
+if rm -f /usr/local/bin/telegram-bot-api; then ok "Local Telegram Bot API binary removed (or already absent)."; else step_fail "Could not remove /usr/local/bin/telegram-bot-api."; fi
+if rm -rf /var/lib/melodyfetch/telegram-bot-api; then ok "Local Telegram Bot API data directory removed."; else step_fail "Could not remove Local Telegram Bot API data directory."; fi
+
 
 if systemctl daemon-reload; then
   ok "systemd daemon reloaded."
