@@ -52,7 +52,7 @@ async function uploadFileToR2(filePath, originalName) {
     leavePartsOnError: false
   });
   await uploader.done();
-  const url = await getSignedUrl(s3, new GetObjectCommand({ Bucket: c.bucket, Key: key }), { expiresIn: c.urlTtl });
+  const url = await getSignedUrl(s3, new GetObjectCommand({ Bucket: c.bucket, Key: key, ResponseContentDisposition: 'attachment; filename="' + safeName(originalName) + '"' }), { expiresIn: c.urlTtl });
   const now = Date.now();
   return {
     objectKey: key,
