@@ -206,7 +206,7 @@ if [[ -n "$BACKUP" ]]; then
 else
   cat > "$ENV_FILE" <<EOF
 DEFAULT_LANGUAGE=fa
-MAX_FILE_SIZE_MB=49
+MAX_DOWNLOAD_SIZE_MB=1950
 MAX_CONCURRENT_JOBS=2
 DOWNLOAD_DIR=$APP_DIR/downloads
 YTDLP_PATH=$APP_DIR/.venv/bin/yt-dlp
@@ -236,6 +236,8 @@ prompt_youtube_cookies
 chmod 600 "$ENV_FILE"
 chown -R melodyfetch:melodyfetch "$APP_DIR"
 chmod 600 "$ENV_FILE"
+log "Setting up Local Telegram Bot API for large media uploads."
+bash "$APP_DIR/scripts/setup-local-bot-api.sh"
 cat > "/etc/systemd/system/$POT_SERVICE.service" <<EOF
 [Unit]
 Description=MelodyFetch YouTube PO Token Provider
