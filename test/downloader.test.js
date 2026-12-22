@@ -87,9 +87,9 @@ test('SoundCloud downloader rejects non-SoundCloud URLs before invoking yt-dlp',
 
 
 test('accepts supported Instagram profile, Reel and post URLs', () => {
-  assert.match(assertSupportedUrl('https://www.instagram.com/example_user/'), /instagram\\.com/);
-  assert.match(assertSupportedUrl('https://www.instagram.com/reel/ABC123/'), /instagram\\.com/);
-  assert.match(assertSupportedUrl('https://www.instagram.com/p/ABC123/'), /instagram\\.com/);
+  assert.ok(assertSupportedUrl('https://www.instagram.com/example_user/').includes('instagram.com'));
+  assert.ok(assertSupportedUrl('https://www.instagram.com/reel/ABC123/').includes('instagram.com'));
+  assert.ok(assertSupportedUrl('https://www.instagram.com/p/ABC123/').includes('instagram.com'));
 });
 
 test('detects Instagram profile URLs but not media or reserved paths', () => {
