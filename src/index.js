@@ -304,13 +304,16 @@ async function processLink(ctx,url) {
     try {
       await ctx.reply(t(ctx).working);
       const profile = await getInstagramProfile(safe,config);
-      const lines = ['📸 Instagram Profile','👤 @'+profile.username];
-      if (profile.name) lines.push('Name: '+profile.name);
-      if (profile.followers != null) lines.push('Followers: '+profile.followers);
-      if (profile.posts != null) lines.push('Posts: '+profile.posts);
+      const fa = getLang(ctx) === 'fa';
+      const lines = [fa ? '📸 اطلاعات پروفایل اینستاگرام' : '📸 Instagram profile', '👤 @'+profile.username];
+      if (profile.name) lines.push((fa ? 'نام: ' : 'Name: ')+profile.name);
+      if (profile.followers != null) lines.push((fa ? 'دنبال‌کننده‌ها: ' : 'Followers: ')+profile.followers);
+      if (profile.posts != null) lines.push((fa ? 'تعداد پست‌ها: ' : 'Posts: ')+profile.posts);
       if (profile.description) lines.push('\n'+profile.description.slice(0,700));
-      lines.push('\nبرای دانلود، لینک مستقیم یک Reel یا Post را ارسال کن.');
-      return ctx.reply(lines.join('\n'));
+      lines.push(fa ? '\nبرای دانلود، لینک مستقیم یک Reel یا Post را ارسال کن.' : '\nTo download media, send a direct Reel or Post URL.');
+      const caption = lines.join('\n');
+      if (profile.thumbnail) return ctx.replyWithPhoto(profile.thumbnail,{caption:caption.slice(0,1000)});
+      return ctx.reply(caption);
     } catch (e) { return ctx.reply(t(ctx).fail+'\n'+String(e.message).slice(0,700)); }
     finally { busy.delete(id); }
   }
