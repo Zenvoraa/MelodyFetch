@@ -278,6 +278,11 @@ if systemctl is-active --quiet melodyfetch-telegram-api 2>/dev/null; then
   systemctl disable --now melodyfetch-telegram-api 2>/dev/null || true
   rm -f /etc/systemd/system/melodyfetch-telegram-api.service
 fi
+systemctl disable --now melodyfetch-telegram-api 2>/dev/null || true
+rm -f /etc/systemd/system/melodyfetch-telegram-api.service
+rm -rf "$APP_DIR/.telegram-bot-api-src" "$APP_DIR/.telegram-bot-api-data"
+rm -f "$APP_DIR/.local/bin/telegram-bot-api"
+rmdir "$APP_DIR/.local/bin" "$APP_DIR/.local" 2>/dev/null || true
 sed -i '/^TELEGRAM_API_ID=/d; /^TELEGRAM_API_HASH=/d; /^TELEGRAM_API_ROOT=/d' "$ENV_FILE"
 
 chmod 600 "$ENV_FILE"
