@@ -100,8 +100,8 @@ async function hasInstagramCookies() {
 async function showInstagramCookiePanel(ctx) {
   if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('مدیریت Session فقط در گفت‌وگوی خصوصی با ربات مجاز است.');
   const exists = await hasInstagramCookies();
-  return ctx.reply('مدیریت Session اینستاگرام / Instagram Session Manager\\n' +
-    'فایل: ' + (exists ? 'موجود' : 'وجود ندارد') + '\\n\\n' +
+  return ctx.reply('مدیریت Session اینستاگرام / Instagram Session Manager\n' +
+    'فایل: ' + (exists ? 'موجود' : 'وجود ندارد') + '\n\n' +
     'برای فعال‌کردن قابلیت‌های نیازمند ورود مانند Story، فایل Netscape cookies.txt حسابی را که مجاز به مشاهده محتواست ارسال کن. این فایل مثل رمز عبور حساس است و فقط روی سرور ذخیره می‌شود. هیچ‌وقت آن را در گروه یا چت عمومی نفرست.',
     Markup.inlineKeyboard([
       [Markup.button.callback('📤 ارسال یا جایگزینی Session / Upload','ic_upload')],
@@ -207,7 +207,8 @@ bot.command('removechannel', async ctx => {
   await saveSettings(); return ctx.reply('کانال حذف شد.');
 });
 bot.action('adm_ic', async ctx => { if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; } await ctx.answerCbQuery(); return showInstagramCookiePanel(ctx); });
-bot.action(/^ic_(upload|delete)$/, async ctx => {\n  if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; }\n  await ctx.answerCbQuery();\n  if (ctx.match[1] === 'delete') { await fs.rm(config.instagramCookiesPath, { force: true }); return ctx.reply('فایل Session اینستاگرام حذف شد.'); }\n  if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('فقط در گفت‌وگوی خصوصی فایل را ارسال کن.');\n  pendingInstagramCookieUpload.add(String(ctx.from.id));\n  return ctx.reply('فایل Netscape cookies.txt اینستاگرام را به‌صورت Document بفرست. حداکثر حجم ۱ مگابایت.');\n});\nbot.action('adm_yc', async ctx => {
+bot.action(/^ic_(upload|delete)$/, async ctx => {
+  if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; }\n  await ctx.answerCbQuery();\n  if (ctx.match[1] === 'delete') { await fs.rm(config.instagramCookiesPath, { force: true }); return ctx.reply('فایل Session اینستاگرام حذف شد.'); }\n  if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('فقط در گفت‌وگوی خصوصی فایل را ارسال کن.');\n  pendingInstagramCookieUpload.add(String(ctx.from.id));\n  return ctx.reply('فایل Netscape cookies.txt اینستاگرام را به‌صورت Document بفرست. حداکثر حجم ۱ مگابایت.');\n});\nbot.action('adm_yc', async ctx => {
   if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; }
   await ctx.answerCbQuery();
   return showYoutubeCookiePanel(ctx);
@@ -250,7 +251,8 @@ bot.action(/^yc_(upload|status|on|off|delete)$/, async ctx => {
 bot.on('document', async ctx => {
   if (!isAdmin(ctx)) return;
   if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('برای امنیت حساب، فایل کوکی را فقط در گفت‌وگوی خصوصی با ربات ارسال کن.');
-  const userId = String(ctx.from.id);\n  const isInstagramCookie = pendingInstagramCookieUpload.has(userId);\n  if (!isInstagramCookie && !pendingCookieUpload.has(userId)) return;\n  if (isInstagramCookie) pendingInstagramCookieUpload.delete(userId); else pendingCookieUpload.delete(userId);
+  const userId = String(ctx.from.id);
+  const isInstagramCookie = pendingInstagramCookieUpload.has(userId);\n  if (!isInstagramCookie && !pendingCookieUpload.has(userId)) return;\n  if (isInstagramCookie) pendingInstagramCookieUpload.delete(userId); else pendingCookieUpload.delete(userId);
   const doc = ctx.message.document;
   const maxBytes = 1024 * 1024;
   if (doc.file_size && doc.file_size > maxBytes) return ctx.reply('حداکثر حجم فایل کوکی ۱ مگابایت است.');
