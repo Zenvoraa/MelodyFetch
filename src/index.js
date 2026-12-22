@@ -278,7 +278,12 @@ bot.action(/^p_(yt|sc)$/, async ctx => {
   await ctx.answerCbQuery(); return ctx.reply(t(ctx).send);
 });
 bot.action(/^q_(240p|360p|480p|720p|1080p)$/, async ctx => {
-  quality.set(ctx.chat.id,ctx.match[1]); await ctx.answerCbQuery(); return processLink(ctx,pendingUrl.get(ctx.chat.id));
+  quality.set(ctx.chat.id,ctx.match[1]); audioChoice.delete(ctx.chat.id); await ctx.answerCbQuery();
+  return ctx.reply(t(ctx).audio, Markup.inlineKeyboard([[Markup.button.callback(t(ctx).audioYes,'a_yes')],[Markup.button.callback(t(ctx).audioNo,'a_no')]]));
+});
+bot.action(/^a_(yes|no)$/, async ctx => {
+  audioChoice.set(ctx.chat.id,ctx.match[1] === 'yes'); await ctx.answerCbQuery();
+  return processLink(ctx,pendingUrl.get(ctx.chat.id));
 });
 
 async function processLink(ctx,url) {
@@ -293,8 +298,12 @@ async function processLink(ctx,url) {
     isYt = ['youtube.com','m.youtube.com','youtu.be','music.youtube.com'].includes(host);
   } catch { return ctx.reply(t(ctx).bad); }
   if (isYt && !quality.has(ctx.chat.id)) {
-    pendingUrl.set(ctx.chat.id,safe);
+    pendingUrl.set(ctx.chat.id,safe); audioChoice.delete(ctx.chat.id);
     return ctx.reply(t(ctx).quality,Markup.inlineKeyboard([['240p','360p','480p','720p','1080p'].map(q => Markup.button.callback(q,'q_'+q))]));
+  }
+  if (isYt && !audioChoice.has(ctx.chat.id)) {
+    pendingUrl.set(ctx.chat.id,safe);
+    return ctx.reply(t(ctx).audio,Markup.inlineKeyboard([[Markup.button.callback(t(ctx).audioYes,'a_yes')],[Markup.button.callback(t(ctx).audioNo,'a_no')]]));
   }
   busy.add(id);
   let result;
@@ -303,6 +312,12 @@ async function processLink(ctx,url) {
     const downloadConfig = isYt ? { ...config, youtubeUseCookies: settings.youtubeCookiesEnabled && await hasYoutubeCookies() } : config;
     result = isYt ? await downloadYouTube(safe,quality.get(ctx.chat.id) || '720p',downloadConfig) : await downloadSoundCloud(safe,downloadConfig);
     await ctx.replyWithDocument({source:result.file,filename:path.basename(result.file)},{caption:result.caption || t(ctx).done});
+    if (isYt && audioChoice.get(ctx.chat.id) === true) {
+      await ctx.reply(t(ctx).audioDone);
+      const audioResult = await downloadYouTubeAudio(safe,downloadConfig);
+      try { await ctx.replyWithDocument({source:audioResult.file,filename:path.basename(audioResult.file)},{caption:audioResult.caption}); }
+      finally { await audioResult.cleanup().catch(() => {}); }
+    }
   } catch (e) { await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
   finally {
     if (result) await result.cleanup().catch(() => {});
