@@ -141,6 +141,9 @@ if [[ "$OLD_API_ROOT" == "http://127.0.0.1:8081" && -n "$OLD_BOT_TOKEN" ]]; then
 fi
 systemctl disable --now melodyfetch-telegram-api 2>/dev/null || true
 rm -f /etc/systemd/system/melodyfetch-telegram-api.service
+rm -rf "$APP_DIR/.telegram-bot-api-src" "$APP_DIR/.telegram-bot-api-data"
+rm -f "$APP_DIR/.local/bin/telegram-bot-api"
+rmdir "$APP_DIR/.local/bin" "$APP_DIR/.local" 2>/dev/null || true
 sed -i '/^TELEGRAM_API_ID=/d; /^TELEGRAM_API_HASH=/d; /^TELEGRAM_API_ROOT=/d' "$APP_DIR/.env"
 systemctl stop "$POT_SERVICE" 2>/dev/null || true
 
@@ -244,7 +247,7 @@ npm run check
 npm test
 ok "Application checks and tests passed."
 
-log "Configuring the official Local Telegram Bot API for large media uploads."
+log "Checking optional Cloudflare R2 configuration for large-file delivery."
 prompt_r2_configuration
 chmod 600 "$APP_DIR/.env"
 ok "Cloudflare R2 configuration checked; no Telegram API ID/Hash is required."
