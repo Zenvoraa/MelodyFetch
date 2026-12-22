@@ -127,14 +127,14 @@ test('gallery-dl fallback uses the normalized URL and optional account cookie fi
 
 test('large YouTube and SoundCloud media use the configured Local Bot API limit', () => {
   const yt = buildYouTubeArgs('https://youtu.be/abc123', '1080p', {
-    maxDownloadSizeMb: 1950,
-    maxFileSizeMb: 1950,
+    maxDownloadSizeMb: 1900,
+    maxFileSizeMb: 1900,
     youtubeCookiesPath: ''
   }, 'downloads/test.%(ext)s');
-  assert.equal(yt[yt.indexOf('--max-filesize') + 1], '1950M');
+  assert.equal(yt[yt.indexOf('--max-filesize') + 1], '1900M');
   const sc = buildSoundCloudArgs('https://soundcloud.com/artist/track', {
-    maxDownloadSizeMb: 1950,
-    maxFileSizeMb: 1950
+    maxDownloadSizeMb: 1900,
+    maxFileSizeMb: 1900
   }, 'downloads/test.%(ext)s');
-  assert.equal(sc[sc.indexOf('--max-filesize') + 1], '1950M');
+  assert.equal(sc[sc.indexOf('--max-filesize') + 1], '1900M');
 });

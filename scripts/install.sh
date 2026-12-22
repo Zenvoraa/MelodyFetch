@@ -206,7 +206,7 @@ if [[ -n "$BACKUP" ]]; then
 else
   cat > "$ENV_FILE" <<EOF
 DEFAULT_LANGUAGE=fa
-MAX_DOWNLOAD_SIZE_MB=1950
+MAX_DOWNLOAD_SIZE_MB=1900
 MAX_CONCURRENT_JOBS=2
 DOWNLOAD_DIR=$APP_DIR/downloads
 YTDLP_PATH=$APP_DIR/.venv/bin/yt-dlp
@@ -266,8 +266,8 @@ EOF
 cat > "/etc/systemd/system/$SERVICE.service" <<EOF
 [Unit]
 Description=MelodyFetch Telegram Bot
-After=network-online.target $POT_SERVICE.service
-Wants=network-online.target $POT_SERVICE.service
+After=network-online.target $POT_SERVICE.service melodyfetch-telegram-api.service
+Wants=network-online.target $POT_SERVICE.service melodyfetch-telegram-api.service
 
 [Service]
 Type=simple

@@ -21,8 +21,8 @@ const config = {
   pythonPath: path.resolve(process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python'),
   galleryDlPath: path.resolve(process.platform === 'win32' ? '.venv/Scripts/gallery-dl.exe' : '.venv/bin/gallery-dl'),
   youtubeUseCookies: false,
-  maxFileSizeMb: Math.max(5, Math.min(1950, Number(process.env.MAX_DOWNLOAD_SIZE_MB || process.env.MAX_YOUTUBE_DOWNLOAD_MB || 1950))),
-  maxDownloadSizeMb: Math.max(5, Math.min(1950, Number(process.env.MAX_DOWNLOAD_SIZE_MB || process.env.MAX_YOUTUBE_DOWNLOAD_MB || 1950)))
+  maxFileSizeMb: Math.max(5, Math.min(1900, Number(process.env.MAX_DOWNLOAD_SIZE_MB || process.env.MAX_YOUTUBE_DOWNLOAD_MB || 1900))),
+  maxDownloadSizeMb: Math.max(5, Math.min(1900, Number(process.env.MAX_DOWNLOAD_SIZE_MB || process.env.MAX_YOUTUBE_DOWNLOAD_MB || 1900)))
 };
 const admins = new Set((process.env.ADMIN_CHAT_IDS || '').split(',').map(x => x.trim()).filter(Boolean));
 const bot = new Telegraf(token, { telegram: { apiRoot: process.env.TELEGRAM_API_ROOT || 'https://api.telegram.org' } });
@@ -148,12 +148,10 @@ bot.command('cancel', ctx => {
   return ctx.reply('Cancelled. / لغو شد.');
 });
 bot.command('status', ctx => isAdmin(ctx) ? ctx.reply('MelodyFetch is online. / ربات فعال است.\\nTelegram API: ' + (process.env.TELEGRAM_API_ROOT || 'official') + '\\nMax file: ' + config.maxFileSizeMb + ' MB') : ctx.reply('Not authorized.'));
+let fileCacheWrite = Promise.resolve();
 async function saveUploadedFileRecord(chatId, sentMessage, filename, size, platformName) {
   const media = sentMessage.document || sentMessage.video || sentMessage.audio || sentMessage.photo?.at(-1);
   if (!media?.file_id) throw new Error('Telegram upload succeeded but file_id was not returned.');
-  await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
-  let cache = [];
-  try { cache = JSON.parse(await fs.readFile(fileCachePath, 'utf8')); if (!Array.isArray(cache)) cache = []; } catch {}
   const record = {
     id: crypto.randomBytes(4).toString('hex'),
     chatId: String(chatId),
@@ -164,12 +162,18 @@ async function saveUploadedFileRecord(chatId, sentMessage, filename, size, platf
     platform: platformName,
     createdAt: new Date().toISOString()
   };
-  cache.push(record);
-  cache = cache.slice(-2000);
-  const temp = fileCachePath + '.tmp';
-  await fs.writeFile(temp, JSON.stringify(cache, null, 2) + '\\n', { mode: 0o600 });
-  await fs.chmod(temp, 0o600);
-  await fs.rename(temp, fileCachePath);
+  fileCacheWrite = fileCacheWrite.catch(() => {}).then(async () => {
+    await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
+    let cache = [];
+    try { cache = JSON.parse(await fs.readFile(fileCachePath, 'utf8')); if (!Array.isArray(cache)) cache = []; } catch {}
+    cache.push(record);
+    cache = cache.slice(-2000);
+    const temp = fileCachePath + '.' + record.id + '.tmp';
+    await fs.writeFile(temp, JSON.stringify(cache, null, 2) + '\\n', { mode: 0o600 });
+    await fs.chmod(temp, 0o600);
+    await fs.rename(temp, fileCachePath);
+  });
+  await fileCacheWrite;
   return record;
 }
 bot.command('myfiles', async ctx => {
