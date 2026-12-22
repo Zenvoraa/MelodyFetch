@@ -242,6 +242,10 @@ bot.action(/^file_([a-f0-9]{8})$/, async ctx => {
   const item = (Array.isArray(cache) ? cache : []).find(entry => entry.id === ctx.match[1] && entry.chatId === String(ctx.chat.id));
   if (!item) return ctx.reply('این فایل در آرشیو پیدا نشد. / File not found.');
   try {
+    if (item.storage === 'r2') {
+      if (!item.url || Date.parse(item.urlExpiresAt || 0) <= Date.now()) return ctx.reply('لینک این فایل منقضی شده است. / This download link has expired.');
+      return ctx.reply('📥 ' + item.filename + '\\n' + item.url);
+    }
     await ctx.replyWithDocument(item.fileId, { caption: '📎 ' + item.filename });
   } catch (error) {
     console.error('Cached Telegram file resend failed:', error.message);
