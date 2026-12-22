@@ -147,6 +147,8 @@ ok "Local PO Token provider built."
 log "Setting up the official Local Telegram Bot API."
 bash "$APP_DIR/scripts/setup-local-bot-api.sh"
 ok "Local Telegram Bot API is configured and healthy."
+# Keep the newly added Local Bot API credentials if a later update step fails.
+cp "$APP_DIR/.env" "$ENV_BACKUP"
 
 log "Writing the localhost-only PO Token provider service."
 cat > "/etc/systemd/system/$POT_SERVICE.service" <<EOF
