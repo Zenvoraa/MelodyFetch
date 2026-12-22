@@ -219,7 +219,7 @@ Type=simple
 User=melodyfetch
 Group=melodyfetch
 EnvironmentFile=$ENV_FILE
-ExecStart=/usr/local/bin/telegram-bot-api --api-id=${TELEGRAM_API_ID} --api-hash=${TELEGRAM_API_HASH} --local --http-port=8081 --dir=/var/lib/melodyfetch/telegram-bot-api
+ExecStart=/usr/local/bin/telegram-bot-api --api-id=${TELEGRAM_API_ID} --api-hash=${TELEGRAM_API_HASH} --local --http-ip-address=127.0.0.1 --http-port=8081 --dir=/var/lib/melodyfetch/telegram-bot-api
 Restart=always
 RestartSec=5
 NoNewPrivileges=true
