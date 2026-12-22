@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError, isInstagramProfileUrl } = require('../src/downloader');
+const { assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError, isInstagramProfileUrl, normalizeInstagramUrl } = require('../src/downloader');
 
 test('accepts supported YouTube and SoundCloud URLs', () => {
   assert.match(assertSupportedUrl('https://youtu.be/abc123'), /youtu\.be/);
@@ -103,4 +103,17 @@ test('detects Instagram profile URLs but not media or reserved paths', () => {
 test('rejects Instagram lookalike domains', () => {
   assert.throws(() => assertSupportedUrl('https://instagram.com.example.org/reel/ABC123/'));
   assert.throws(() => assertSupportedUrl('https://notinstagram.com/example_user/'));
+});
+
+
+test('normalizes Instagram share links and removes tracking query parameters', () => {
+  const clean = normalizeInstagramUrl('https://www.instagram.com/leomessi/?bqrl=tracking-token#share');
+  assert.equal(clean, 'https://www.instagram.com/leomessi/');
+  assert.equal(isInstagramProfileUrl(clean), true);
+});
+
+test('normalizes Instagram media URLs without changing their shortcode', () => {
+  const clean = normalizeInstagramUrl('https://instagram.com/reel/ABC123/?igsh=abc');
+  assert.equal(clean, 'https://www.instagram.com/reel/ABC123/');
+  assert.equal(isInstagramProfileUrl(clean), false);
 });

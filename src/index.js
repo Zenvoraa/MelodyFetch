@@ -2,7 +2,7 @@ require('dotenv').config();
 const { Telegraf, Markup } = require('telegraf');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInstagram, getInstagramProfile, isInstagramProfileUrl, assertSupportedUrl } = require('./downloader');
+const { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInstagram, getInstagramProfile, importInstagramCookies, isInstagramProfileUrl, assertSupportedUrl } = require('./downloader');
 
 const token = process.env.BOT_TOKEN;
 if (!token) { console.error('BOT_TOKEN is missing.'); process.exit(1); }
@@ -12,7 +12,11 @@ const settingsFile = path.join(dataDir, 'settings.json');
 const config = {
   downloadDir: path.resolve(process.env.DOWNLOAD_DIR || './downloads'),
   ytdlpPath: process.env.YTDLP_PATH || path.resolve(process.platform === 'win32' ? '.venv/Scripts/yt-dlp.exe' : '.venv/bin/yt-dlp'),
+  pythonPath: path.resolve(process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python3'),
+  galleryDlPath: path.resolve(process.platform === 'win32' ? '.venv/Scripts/gallery-dl.exe' : '.venv/bin/gallery-dl'),
   youtubeCookiesPath: path.join(dataDir, 'youtube-cookies.txt'),
+  instagramSessionPath: path.join(dataDir, 'instagram-session.json'),
+  instagramSessionUsername: '',
   youtubeUseCookies: false,
   maxFileSizeMb: Math.max(5, Math.min(49, Number(process.env.MAX_FILE_SIZE_MB || 49)))
 };
@@ -20,9 +24,10 @@ const admins = new Set((process.env.ADMIN_CHAT_IDS || '').split(',').map(x => x.
 const bot = new Telegraf(token);
 const busy = new Set();
 const pendingCookieUpload = new Set();
+const pendingInstagramSession = new Set();
 const maxConcurrentJobs = Math.max(1, Math.min(5, Number(process.env.MAX_CONCURRENT_JOBS || 2)));
 const lang = new Map(), platform = new Map(), pendingUrl = new Map(), quality = new Map(), audioChoice = new Map();
-let settings = { forceJoinEnabled: false, channels: [], youtubeCookiesEnabled: false, youtubeCookiesUpdatedAt: null };
+let settings = { forceJoinEnabled: false, channels: [], youtubeCookiesEnabled: false, youtubeCookiesUpdatedAt: null, instagramSessionUsername: null, instagramSessionUpdatedAt: null };
 let settingsWrite = Promise.resolve();
 
 async function saveSettings() {
@@ -38,7 +43,7 @@ async function loadSettings() {
   await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
   try {
     const saved = JSON.parse(await fs.readFile(settingsFile, 'utf8'));
-    settings = { forceJoinEnabled: saved.forceJoinEnabled === true, channels: Array.isArray(saved.channels) ? saved.channels : [], youtubeCookiesEnabled: saved.youtubeCookiesEnabled === true, youtubeCookiesUpdatedAt: typeof saved.youtubeCookiesUpdatedAt === 'string' ? saved.youtubeCookiesUpdatedAt : null };
+    settings = { forceJoinEnabled: saved.forceJoinEnabled === true, channels: Array.isArray(saved.channels) ? saved.channels : [], youtubeCookiesEnabled: saved.youtubeCookiesEnabled === true, youtubeCookiesUpdatedAt: typeof saved.youtubeCookiesUpdatedAt === 'string' ? saved.youtubeCookiesUpdatedAt : null, instagramSessionUsername: typeof saved.instagramSessionUsername === 'string' ? saved.instagramSessionUsername : null, instagramSessionUpdatedAt: typeof saved.instagramSessionUpdatedAt === 'string' ? saved.instagramSessionUpdatedAt : null };
   } catch (e) {
     if (e.code !== 'ENOENT') console.error('Settings read error:', e.message);
     await saveSettings();
@@ -125,19 +130,34 @@ bot.command('cancel', ctx => {
 });
 bot.command('status', ctx => isAdmin(ctx) ? ctx.reply('MelodyFetch is online. / ربات فعال است.') : ctx.reply('Not authorized.'));
 bot.command('youtube_cookies', ctx => !isAdmin(ctx) ? ctx.reply('Not authorized.') : showYoutubeCookiePanel(ctx));
+bot.command('instagram_session', async ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
+  if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('برای امنیت Session، فقط در گفت‌وگوی خصوصی با ربات اقدام کن.');
+  pendingInstagramSession.add(String(ctx.from.id));
+  return ctx.reply('فایل cookies.txt اینستاگرام با فرمت Netscape را به‌صورت Document بفرست. فایل باید از حساب خودت صادر شده باشد؛ رمز عبور را برای ربات نفرست. ربات Session را روی سرور تبدیل و ذخیره می‌کند.');
+});
+bot.command('instagram_session_remove', async ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
+  await fs.rm(config.instagramSessionPath, {force:true});
+  settings.instagramSessionUsername = null; settings.instagramSessionUpdatedAt = null;
+  config.instagramSessionUsername = '';
+  await saveSettings();
+  return ctx.reply('Instagram Session از سرور حذف شد.');
+});
 
 function adminKeyboard() {
   return Markup.inlineKeyboard([
     [Markup.button.callback('🔛 Enable force join','adm_fj_on')],
     [Markup.button.callback('🔕 Disable force join','adm_fj_off')],
     [Markup.button.callback('📋 List channels','adm_fj_list')],
-    [Markup.button.callback('🍪 مدیریت کوکی YouTube','adm_yc')]
+    [Markup.button.callback('🍪 مدیریت کوکی YouTube','adm_yc')],
+    [Markup.button.callback('📸 مدیریت Session اینستاگرام','adm_ig_session')]
   ]);
 }
 bot.command('admin', ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
   return ctx.reply('Admin panel / پنل مدیریت\nForce join: ' + (settings.forceJoinEnabled ? 'ENABLED' : 'DISABLED') +
-    '\nChannels: ' + settings.channels.length +
+    '\nChannels: ' + settings.channels.length + '\nInstagram Session: ' + (settings.instagramSessionUsername || 'not configured') +
     '\n\nCommands:\n/addchannel @channelusername\n/removechannel @channelusername\n/channels\n/forcejoin_on\n/forcejoin_off', adminKeyboard());
 });
 bot.command('forcejoin_on', async ctx => {
@@ -184,6 +204,12 @@ bot.command('removechannel', async ctx => {
   if (settings.channels.length === before) return ctx.reply('کانال پیدا نشد.');
   await saveSettings(); return ctx.reply('کانال حذف شد.');
 });
+bot.action('adm_ig_session', async ctx => {
+  if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; }
+  await ctx.answerCbQuery();
+  if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('مدیریت Session فقط در گفت‌وگوی خصوصی امکان‌پذیر است.');
+  return ctx.reply('Instagram Session: ' + (settings.instagramSessionUsername || 'تنظیم نشده') + '\nبرای ثبت یا جایگزینی: /instagram_session USERNAME\nبرای حذف: /instagram_session_remove');
+});
 bot.action('adm_yc', async ctx => {
   if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; }
   await ctx.answerCbQuery();
@@ -227,6 +253,48 @@ bot.action(/^yc_(upload|status|on|off|delete)$/, async ctx => {
 bot.on('document', async ctx => {
   if (!isAdmin(ctx)) return;
   if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('برای امنیت حساب، فایل کوکی را فقط در گفت‌وگوی خصوصی با ربات ارسال کن.');
+  const adminId = String(ctx.from.id);
+  if (pendingInstagramSession.has(adminId)) {
+    pendingInstagramSession.delete(adminId);
+    const doc = ctx.message.document;
+    if (doc.file_size && doc.file_size > 1024 * 1024) return ctx.reply('فایل کوکی حداکثر ۱ مگابایت باشد.');
+    const tempCookies = config.instagramSessionPath + '.cookies.tmp';
+    try {
+      const fileUrl = await ctx.telegram.getFileLink(doc.file_id);
+      const response = await fetch(fileUrl.href, {signal: AbortSignal.timeout(30000)});
+      if (!response.ok) throw new Error('Telegram download failed');
+      const buffer = Buffer.from(await response.arrayBuffer());
+      if (!buffer.length || buffer.length > 1024 * 1024) throw new Error('Invalid cookie file size');
+      const content = buffer.toString('utf8');
+      const header = (content.split(/\r?\n/,1)[0] || '').replace(/^\uFEFF/,'').trim();
+      const instagramRows = content.split(/\r?\n/).filter(line => {
+        const row = line.startsWith('#HttpOnly_') ? line.slice(10) : line;
+        if (!row || row.startsWith('#')) return false;
+        const fields = row.split('\t');
+        const domain = (fields[0] || '').replace(/^\./,'').toLowerCase();
+        return fields.length >= 7 && (domain === 'instagram.com' || domain.endsWith('.instagram.com'));
+      });
+      if (!['# Netscape HTTP Cookie File','# HTTP Cookie File'].includes(header) || !instagramRows.length) {
+        return ctx.reply('یک فایل Netscape cookies.txt معتبر شامل کوکی‌های instagram.com ارسال کن.');
+      }
+      await fs.mkdir(dataDir,{recursive:true,mode:0o700}); await fs.chmod(dataDir,0o700);
+      await fs.writeFile(tempCookies,buffer,{mode:0o600}); await fs.chmod(tempCookies,0o600);
+      const result = await importInstagramCookies(tempCookies,config);
+      const username = result.username;
+      if (!username) throw new Error('Instagram account could not be identified.');
+      config.instagramSessionUsername = username;
+      settings.instagramSessionUsername = username;
+      settings.instagramSessionUpdatedAt = new Date().toISOString();
+      await saveSettings();
+      return ctx.reply('✅ Session معتبر حساب @'+username+' ساخته و به‌صورت امن ذخیره شد. برای حذف: /instagram_session_remove');
+    } catch (error) {
+      await fs.rm(config.instagramSessionPath + '.tmp',{force:true}).catch(()=>{});
+      console.error('Instagram session import failed:',error.message);
+      return ctx.reply('وارد کردن Session ناموفق بود. کوکی ممکن است منقضی یا نامعتبر باشد، یا Instagram درخواست را محدود کرده باشد.');
+    } finally {
+      await fs.rm(tempCookies,{force:true}).catch(()=>{});
+    }
+  }
   if (!pendingCookieUpload.has(String(ctx.from.id))) return;
   pendingCookieUpload.delete(String(ctx.from.id));
   const doc = ctx.message.document;
@@ -303,12 +371,16 @@ async function processLink(ctx,url) {
     busy.add(id);
     try {
       await ctx.reply(t(ctx).working);
+      config.instagramSessionUsername = settings.instagramSessionUsername || '';
       const profile = await getInstagramProfile(safe,config);
       const fa = getLang(ctx) === 'fa';
       const lines = [fa ? '📸 اطلاعات پروفایل اینستاگرام' : '📸 Instagram profile', '👤 @'+profile.username];
       if (profile.name) lines.push((fa ? 'نام: ' : 'Name: ')+profile.name);
       if (profile.followers != null) lines.push((fa ? 'دنبال‌کننده‌ها: ' : 'Followers: ')+profile.followers);
       if (profile.posts != null) lines.push((fa ? 'تعداد پست‌ها: ' : 'Posts: ')+profile.posts);
+      if (profile.following != null) lines.push((fa ? 'دنبال‌شوندگان: ' : 'Following: ')+profile.following);
+      if (profile.isVerified) lines.push(fa ? 'تیک تأییدشده: بله' : 'Verified: yes');
+      if (profile.isPrivate) lines.push(fa ? 'حساب خصوصی است.' : 'Private account.');
       if (profile.description) lines.push('\n'+profile.description.slice(0,700));
       lines.push(fa ? '\nبرای دانلود، لینک مستقیم یک Reel یا Post را ارسال کن.' : '\nTo download media, send a direct Reel or Post URL.');
       const caption = lines.join('\n');
@@ -334,9 +406,15 @@ async function processLink(ctx,url) {
       await ctx.reply(t(ctx).audioDone);
       result = await downloadYouTubeAudio(safe,downloadConfig);
     } else {
-      result = isYt ? await downloadYouTube(safe,quality.get(ctx.chat.id) || '720p',downloadConfig) : (isIg ? await downloadInstagram(safe,downloadConfig) : await downloadSoundCloud(safe,downloadConfig));
+      if (isYt) result = await downloadYouTube(safe,quality.get(ctx.chat.id) || '720p',downloadConfig);
+      else if (isIg) { config.instagramSessionUsername = settings.instagramSessionUsername || ''; result = await downloadInstagram(safe,config); }
+      else result = await downloadSoundCloud(safe,downloadConfig);
     }
-    await ctx.replyWithDocument({source:result.file,filename:path.basename(result.file)},{caption:result.caption || t(ctx).done});
+    const mediaFiles = Array.isArray(result.files) ? result.files : [result.file];
+    for (let i=0;i<mediaFiles.length;i++) {
+      const file = mediaFiles[i];
+      await ctx.replyWithDocument({source:file,filename:path.basename(file)},{caption:i===0 ? (result.caption || t(ctx).done) : undefined});
+    }
   } catch (e) { await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
   finally {
     if (result) await result.cleanup().catch(() => {});
