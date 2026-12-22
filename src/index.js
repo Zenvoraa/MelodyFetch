@@ -2,7 +2,7 @@ require('dotenv').config();
 const { Telegraf, Markup } = require('telegraf');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInstagram, getInstagramProfile, isInstagramProfileUrl, assertSupportedUrl } = require('./downloader');
+const { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInstagram, getInstagramProfile, importInstagramCookies, isInstagramProfileUrl, assertSupportedUrl } = require('./downloader');
 
 const token = process.env.BOT_TOKEN;
 if (!token) { console.error('BOT_TOKEN is missing.'); process.exit(1); }
@@ -279,7 +279,7 @@ bot.on('document', async ctx => {
       }
       await fs.mkdir(dataDir,{recursive:true,mode:0o700}); await fs.chmod(dataDir,0o700);
       await fs.writeFile(tempCookies,buffer,{mode:0o600}); await fs.chmod(tempCookies,0o600);
-      const result = await runInstagramEngine(['import-cookies','--cookiefile',tempCookies,'--session',config.instagramSessionPath],config,120000);
+      const result = await importInstagramCookies(tempCookies,config);
       const username = result.username;
       if (!username) throw new Error('Instagram account could not be identified.');
       config.instagramSessionUsername = username;
