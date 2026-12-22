@@ -356,12 +356,15 @@ async function processLink(ctx,url) {
     busy.add(id);
     try {
       await ctx.reply(t(ctx).working);
-      config.instagramSessionUsername = settings.instagramSessionUsername || '';\n      const profile = await getInstagramProfile(safe,config);
+      config.instagramSessionUsername = settings.instagramSessionUsername || '';
+      const profile = await getInstagramProfile(safe,config);
       const fa = getLang(ctx) === 'fa';
       const lines = [fa ? '📸 اطلاعات پروفایل اینستاگرام' : '📸 Instagram profile', '👤 @'+profile.username];
       if (profile.name) lines.push((fa ? 'نام: ' : 'Name: ')+profile.name);
       if (profile.followers != null) lines.push((fa ? 'دنبال‌کننده‌ها: ' : 'Followers: ')+profile.followers);
-      if (profile.posts != null) lines.push((fa ? 'تعداد پست‌ها: ' : 'Posts: ')+profile.posts);\n      if (profile.following != null) lines.push((fa ? 'دنبال‌شوندگان: ' : 'Following: ')+profile.following);\n      if (profile.isVerified) lines.push(fa ? 'تیک تأییدشده: بله' : 'Verified: yes');\n      if (profile.isPrivate) lines.push(fa ? 'حساب خصوصی است.' : 'Private account.');
+      if (profile.posts != null) lines.push((fa ? 'تعداد پست‌ها: ' : 'Posts: ')+profile.posts);
+      if (profile.following != null) lines.push((fa ? 'دنبال‌شوندگان: ' : 'Following: ')+profile.following);\n      if (profile.isVerified) lines.push(fa ? 'تیک تأییدشده: بله' : 'Verified: yes');
+      if (profile.isPrivate) lines.push(fa ? 'حساب خصوصی است.' : 'Private account.');
       if (profile.description) lines.push('\n'+profile.description.slice(0,700));
       lines.push(fa ? '\nبرای دانلود، لینک مستقیم یک Reel یا Post را ارسال کن.' : '\nTo download media, send a direct Reel or Post URL.');
       const caption = lines.join('\n');
@@ -387,12 +390,14 @@ async function processLink(ctx,url) {
       await ctx.reply(t(ctx).audioDone);
       result = await downloadYouTubeAudio(safe,downloadConfig);
     } else {
-      if (isYt) result = await downloadYouTube(safe,quality.get(ctx.chat.id) || '720p',downloadConfig);\n      else if (isIg) { config.instagramSessionUsername = settings.instagramSessionUsername || ''; result = await downloadInstagram(safe,config); }\n      else result = await downloadSoundCloud(safe,downloadConfig);
+      if (isYt) result = await downloadYouTube(safe,quality.get(ctx.chat.id) || '720p',downloadConfig);
+      else if (isIg) { config.instagramSessionUsername = settings.instagramSessionUsername || ''; result = await downloadInstagram(safe,config); }\n      else result = await downloadSoundCloud(safe,downloadConfig);
     }
     const mediaFiles = Array.isArray(result.files) ? result.files : [result.file];
     for (let i=0;i<mediaFiles.length;i++) {
       const file = mediaFiles[i];
-      await ctx.replyWithDocument({source:file,filename:path.basename(file)},{caption:i===0 ? (result.caption || t(ctx).done) : undefined});\n    }
+      await ctx.replyWithDocument({source:file,filename:path.basename(file)},{caption:i===0 ? (result.caption || t(ctx).done) : undefined});
+    }
   } catch (e) { await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
   finally {
     if (result) await result.cleanup().catch(() => {});
