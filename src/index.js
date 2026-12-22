@@ -89,11 +89,11 @@ async function showYoutubeCookiePanel(ctx) {
   const exists = await hasYoutubeCookies();
   const enabled = settings.youtubeCookiesEnabled && exists;
   const updated = settings.youtubeCookiesUpdatedAt || 'ثبت نشده';
-  return ctx.reply('مدیریت کوکی YouTube / YouTube Cookie Manager\\n' +
-    'فایل: ' + (exists ? 'موجود' : 'وجود ندارد') + '\\n' +
-    'استفاده: ' + (enabled ? 'فعال' : 'غیرفعال') + '\\n' +
-    'آخرین بارگذاری: ' + updated + '\\n\\n' +
-    'برای افزودن یا جایگزینی، فایل cookies.txt را به‌صورت Document برای ربات بفرست. پس از اعتبارسنجی، ذخیره و فعال می‌شود.\\n' +
+  return ctx.reply('مدیریت کوکی YouTube / YouTube Cookie Manager\n' +
+    'فایل: ' + (exists ? 'موجود' : 'وجود ندارد') + '\n' +
+    'استفاده: ' + (enabled ? 'فعال' : 'غیرفعال') + '\n' +
+    'آخرین بارگذاری: ' + updated + '\n\n' +
+    'برای افزودن یا جایگزینی، فایل cookies.txt را به‌صورت Document برای ربات بفرست. پس از اعتبارسنجی، ذخیره و فعال می‌شود.\n' +
     'فایل کوکی را در چت عمومی نفرست. محتوای آن در پیام‌ها یا لاگ‌ها نمایش داده نمی‌شود.',
     youtubeCookieKeyboard());
 }
@@ -247,7 +247,7 @@ bot.on('document', async ctx => {
     settings.youtubeCookiesEnabled = true;
     settings.youtubeCookiesUpdatedAt = new Date().toISOString();
     await saveSettings();
-    return ctx.reply('✅ کوکی دریافت، اعتبارسنجی و روی سرور ذخیره شد؛ استفاده از آن فعال است.\\nبرای مدیریت: /youtube_cookies');
+    return ctx.reply('✅ کوکی دریافت، اعتبارسنجی و روی سرور ذخیره شد؛ استفاده از آن فعال است.\nبرای مدیریت: /youtube_cookies');
   } catch (error) {
     await fs.rm(config.youtubeCookiesPath + '.tmp', { force: true }).catch(() => {});
     console.error('YouTube cookie upload failed:', error.message);
