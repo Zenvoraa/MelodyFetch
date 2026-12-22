@@ -254,6 +254,10 @@ async function runInstagramEngine(args, config, timeout = 180000) {
   return JSON.parse(line);
 }
 
+async function importInstagramCookies(cookieFile, config) {
+  return runInstagramEngine(['import-cookies','--cookiefile',cookieFile,'--session',config.instagramSessionPath],config,120000);
+}
+
 async function getInstagramProfile(url, config) {
   const safeUrl = normalizeInstagramUrl(url);
   if (!isInstagramProfileUrl(safeUrl)) throw new Error('Please send a direct Instagram profile URL.');
@@ -350,4 +354,4 @@ async function downloadInstagram(url, config) {
   };
 }
 
-module.exports = { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInstagram, getInstagramProfile, isInstagramProfileUrl, normalizeInstagramUrl, assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError };
+module.exports = { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInstagram, getInstagramProfile, importInstagramCookies, isInstagramProfileUrl, normalizeInstagramUrl, assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError };
