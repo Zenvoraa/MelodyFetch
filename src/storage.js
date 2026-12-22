@@ -11,8 +11,8 @@ function getConfig() {
     bucket: process.env.R2_BUCKET || '',
     accessKeyId: process.env.R2_ACCESS_KEY_ID || '',
     secretAccessKey: process.env.R2_SECRET_ACCESS_KEY || '',
-    urlTtl: Math.max(300, Math.min(604800, Number(process.env.R2_URL_TTL_SECONDS || 86400))),
-    objectTtlHours: Math.max(1, Math.min(168, Number(process.env.R2_OBJECT_TTL_HOURS || 24)))
+    objectTtlHours: Math.max(1, Math.min(168, Number(process.env.R2_OBJECT_TTL_HOURS || 24))),
+    urlTtl: Math.max(300, Math.min(604800, Number(process.env.R2_URL_TTL_SECONDS || 86400), Math.max(300, Number(process.env.R2_OBJECT_TTL_HOURS || 24) * 3600)))
   };
 }
 function isR2Configured() {
@@ -28,7 +28,6 @@ function getClient() {
       region: 'auto',
       endpoint: 'https://' + c.accountId + '.r2.cloudflarestorage.com',
       credentials: { accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey },
-      forcePathStyle: true
     });
   }
   return client;
