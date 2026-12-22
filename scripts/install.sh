@@ -282,8 +282,7 @@ sed -i '/^TELEGRAM_API_ID=/d; /^TELEGRAM_API_HASH=/d; /^TELEGRAM_API_ROOT=/d' "$
 chmod 600 "$ENV_FILE"
 chown -R melodyfetch:melodyfetch "$APP_DIR"
 chmod 600 "$ENV_FILE"
-log "Setting up Local Telegram Bot API for large media uploads."
-bash "$APP_DIR/scripts/setup-local-bot-api.sh"
+log "Cloudflare R2 is optional at install time and is used for files above 50 MB. No Telegram API ID/Hash is required."
 cat > "/etc/systemd/system/$POT_SERVICE.service" <<EOF
 [Unit]
 Description=MelodyFetch YouTube PO Token Provider
