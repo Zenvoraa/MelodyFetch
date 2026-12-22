@@ -110,6 +110,31 @@ async function downloadYouTube(url, quality, config) {
   return { file, title, caption, cleanup: () => fs.rm(file,{force:true}) };
 }
 
+
+async function downloadYouTubeAudio(url, config) {
+  const safeUrl = assertSupportedUrl(url);
+  const host = new URL(safeUrl).hostname.toLowerCase().replace(/^www\\./, '');
+  if (!['youtube.com','m.youtube.com','youtu.be','music.youtube.com'].includes(host)) throw new Error('Please send a YouTube URL.');
+  const dir = path.resolve(config.downloadDir);
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+  const id = crypto.randomUUID();
+  const output = path.join(dir, id + '.%(ext)s');
+  const args = ['--no-playlist','--no-warnings','--restrict-filenames','--js-runtimes','node','--remote-components','ejs:github','--extractor-args','youtube:player-client=mweb,web_safari','--max-filesize',String(config.maxFileSizeMb)+'M','-f','bestaudio/best','--print','after_move:%(title)s','-o',output];
+  if (config.youtubeUseCookies === true && config.youtubeCookiesPath) args.push('--cookies',config.youtubeCookiesPath);
+  args.push(safeUrl);
+  let processResult;
+  try { processResult = await run(config.ytdlpPath,args,600000); }
+  catch (error) { throw new Error(getYouTubeErrorMessage(error,config.youtubeUseCookies === true)); }
+  const candidates = (await fs.readdir(dir)).filter(n => n.startsWith(id + '.') && !n.endsWith('.part'));
+  if (!candidates.length) throw new Error('Audio download completed but no output file was found.');
+  const file = path.join(dir,candidates[0]);
+  const stat = await fs.stat(file);
+  if (stat.size > config.maxFileSizeMb * 1024 * 1024) { await fs.rm(file,{force:true}); throw new Error(`Audio file exceeds Telegram limit (${config.maxFileSizeMb} MB).`); }
+  const title = processResult.stdout.trim().split(/\\r?\\n/).filter(Boolean).at(-1) || path.basename(file,path.extname(file));
+  const caption = `🎵 ${title.slice(0,650)}\\n🎧 YouTube Audio | بالاترین کیفیت صوتی موجود (بدون تبدیل مجدد)\\n📦 حجم فایل: ${formatFileSize(stat.size)}`;
+  return { file,title,caption,cleanup:() => fs.rm(file,{force:true}) };
+}
+
 function buildSoundCloudArgs(url, config, output) {
   const safeUrl = assertSupportedUrl(url);
   const host = new URL(safeUrl).hostname.toLowerCase().replace(/^www\./, '');
@@ -147,4 +172,4 @@ async function downloadSoundCloud(url, config) {
   return { file, title, caption, cleanup: () => fs.rm(file, { force: true }) };
 }
 
-module.exports = { downloadYouTube, downloadSoundCloud, assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError };
+module.exports = { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError };
