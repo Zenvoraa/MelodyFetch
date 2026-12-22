@@ -28,9 +28,13 @@ const config = {
 const admins = new Set((process.env.ADMIN_CHAT_IDS || '').split(',').map(x => x.trim()).filter(Boolean));
 const bot = new Telegraf(token, { telegram: { apiRoot: process.env.TELEGRAM_API_ROOT || 'https://api.telegram.org' } });
 const busy = new Set();
+const queuedChats = new Set();
+const jobQueue = [];
+let activeDownloadJobs = 0;
 const pendingCookieUpload = new Set();
 const pendingInstagramCookieUpload = new Set();
-const maxConcurrentJobs = Math.max(1, Math.min(5, Number(process.env.MAX_CONCURRENT_JOBS || 2)));
+const maxConcurrentJobs = Math.max(1, Math.min(5, Number(process.env.MAX_CONCURRENT_JOBS || 1)));
+const maxQueuedJobs = Math.max(1, Math.min(100, Number(process.env.MAX_QUEUED_JOBS || 20)));
 const lang = new Map(), platform = new Map(), pendingUrl = new Map(), quality = new Map(), audioChoice = new Map();
 let settings = { forceJoinEnabled: false, channels: [], youtubeCookiesEnabled: false, youtubeCookiesUpdatedAt: null };
 let settingsWrite = Promise.resolve();
@@ -145,6 +149,9 @@ bot.command('language', ctx => ctx.reply('Choose language / زبان را انت
   [Markup.button.callback('فارسی','l_fa'), Markup.button.callback('English','l_en')]
 ])));
 bot.command('cancel', ctx => {
+  const id = String(ctx.chat.id);
+  const queuedIndex = jobQueue.findIndex(job => job.id === id);
+  if (queuedIndex >= 0) { jobQueue.splice(queuedIndex, 1); queuedChats.delete(id); }
   pendingUrl.delete(ctx.chat.id); platform.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id);
   return ctx.reply('Cancelled. / لغو شد.');
 });
@@ -469,11 +476,43 @@ async function uploadLargeFileToCloud(ctx, file, caption, platformName) {
     '\\n\\n' + uploaded.url);
 }
 
+
+async function runScheduledJob(job) {
+  activeDownloadJobs++;
+  busy.add(job.id);
+  try { await job.run(); }
+  catch (error) {
+    console.error('Queued download job failed:', error.message);
+    await job.ctx.reply('پردازش درخواست انجام نشد. / The queued job failed.').catch(() => {});
+  } finally {
+    busy.delete(job.id);
+    activeDownloadJobs--;
+    startNextQueuedJob();
+  }
+}
+function startNextQueuedJob() {
+  while (activeDownloadJobs < maxConcurrentJobs && jobQueue.length) {
+    const next = jobQueue.shift();
+    queuedChats.delete(next.id);
+    void runScheduledJob(next);
+  }
+}
+async function scheduleDownloadJob(ctx, id, run) {
+  if (busy.has(id) || queuedChats.has(id)) return ctx.reply(t(ctx).busy);
+  const job = { ctx, id, run };
+  if (activeDownloadJobs < maxConcurrentJobs) return runScheduledJob(job);
+  if (jobQueue.length >= maxQueuedJobs) {
+    return ctx.reply('صف دانلود پر است؛ کمی بعد دوباره تلاش کن. / Download queue is full. Try again later.');
+  }
+  queuedChats.add(id);
+  jobQueue.push(job);
+  return ctx.reply('⏳ درخواستت در صف دانلود قرار گرفت. جایگاه: ' + jobQueue.length + ' / Your download is queued. Position: ' + jobQueue.length);
+}
+
 async function processLink(ctx,url) {
   if (!url) return;
   const id = String(ctx.chat.id);
-  if (busy.has(id)) return ctx.reply(t(ctx).busy);
-  if (busy.size >= maxConcurrentJobs) return ctx.reply('The bot is busy right now. Please try again shortly. / ربات در حال حاضر مشغول است؛ کمی بعد دوباره تلاش کن.');
+  if (busy.has(id) || queuedChats.has(id)) return ctx.reply(t(ctx).busy);
   let safe, isYt;
   try {
     safe = assertSupportedUrl(url);
@@ -510,7 +549,7 @@ async function processLink(ctx,url) {
     pendingUrl.set(ctx.chat.id,safe);
     return ctx.reply(t(ctx).quality,Markup.inlineKeyboard([['240p','360p'],['480p','720p'],['1080p']].map(row => row.map(q => Markup.button.callback('🎞 '+q,'q_'+q)))));
   }
-  busy.add(id);
+  return scheduleDownloadJob(ctx, id, async () => {
   let result;
   try {
     await ctx.reply(t(ctx).working);
@@ -536,8 +575,9 @@ async function processLink(ctx,url) {
   } catch (e) { await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
   finally {
     if (result) await result.cleanup().catch(() => {});
-    busy.delete(id); pendingUrl.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id);
+    pendingUrl.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id);
   }
+  });
 }
 bot.on('text', async ctx => {
   const value = ctx.message.text.trim();
