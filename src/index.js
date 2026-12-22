@@ -320,7 +320,7 @@ async function processLink(ctx,url) {
   }
   if (isYt && audioChoice.get(ctx.chat.id) === false && !quality.has(ctx.chat.id)) {
     pendingUrl.set(ctx.chat.id,safe);
-    return ctx.reply(t(ctx).quality,Markup.inlineKeyboard([['240p','360p'],['480p','720p'],['1080p']].map(row => row.map(q => Markup.button.callback('🎞 '+q,'q_'+q))));
+    return ctx.reply(t(ctx).quality,Markup.inlineKeyboard([['240p','360p'],['480p','720p'],['1080p']].map(row => row.map(q => Markup.button.callback('🎞 '+q,'q_'+q)))));
   }
   busy.add(id);
   let result;
