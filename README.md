@@ -403,7 +403,6 @@ sudo nano /opt/melodyfetch/.env
 | `TELEGRAM_API_ID` | API ID تلگرام؛ ضروری برای Local Bot API |
 | `TELEGRAM_API_HASH` | API Hash تلگرام؛ محرمانه و ضروری |
 | `TELEGRAM_API_ROOT` | آدرس محلی Bot API؛ پیش‌فرض `http://127.0.0.1:8081` |
-| `MAX_DOWNLOAD_SIZE_MB` | سقف حجم دانلود/ارسال؛ پیش‌فرض ۱۹۰۰ مگابایت |
 | \`MAX_CONCURRENT_JOBS\` | حداکثر تعداد پردازش هم‌زمان |
 | \`SOUNDCLOUD_CLIENT_ID\` | شناسه API رسمی ساندکلاد |
 | \`DOWNLOAD_DIR\` | مسیر ذخیرهٔ موقت فایل‌ها |
