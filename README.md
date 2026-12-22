@@ -397,6 +397,7 @@ sudo nano /opt/melodyfetch/.env
 | \`ADMIN_CHAT_IDS\` | شناسه عددی مدیران، جداشده با کاما |
 | \`DEFAULT_LANGUAGE\` | زبان پیش‌فرض: \`fa\` یا \`en\` |
 | \`MAX_FILE_SIZE_MB\` | حداکثر حجم فایل؛ سقف برنامه 49 مگابایت است |
+| \`MAX_YOUTUBE_DOWNLOAD_MB\` | سقف دانلود ویدیوی YouTube روی VPS، از 49 تا 2048 مگابایت (پیش‌فرض 2048) |
 | \`MAX_CONCURRENT_JOBS\` | حداکثر تعداد پردازش هم‌زمان |
 | \`SOUNDCLOUD_CLIENT_ID\` | شناسه API رسمی ساندکلاد |
 | \`DOWNLOAD_DIR\` | مسیر ذخیرهٔ موقت فایل‌ها |
