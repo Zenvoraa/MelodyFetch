@@ -124,3 +124,17 @@ test('gallery-dl fallback uses the normalized URL and optional account cookie fi
   assert.deepEqual(args.slice(0, 4), ['--cookies','/opt/melodyfetch/data/instagram-cookies.txt','--directory','/tmp/instagram-output']);
   assert.equal(args.at(-1), 'https://www.instagram.com/reel/ABC123/');
 });
+
+test('large YouTube and SoundCloud media use the configured Local Bot API limit', () => {
+  const yt = buildYouTubeArgs('https://youtu.be/abc123', '1080p', {
+    maxDownloadSizeMb: 1950,
+    maxFileSizeMb: 1950,
+    youtubeCookiesPath: ''
+  }, 'downloads/test.%(ext)s');
+  assert.equal(yt[yt.indexOf('--max-filesize') + 1], '1950M');
+  const sc = buildSoundCloudArgs('https://soundcloud.com/artist/track', {
+    maxDownloadSizeMb: 1950,
+    maxFileSizeMb: 1950
+  }, 'downloads/test.%(ext)s');
+  assert.equal(sc[sc.indexOf('--max-filesize') + 1], '1950M');
+});
