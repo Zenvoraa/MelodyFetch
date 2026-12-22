@@ -14,6 +14,7 @@ WAS_ACTIVE=0
 POT_WAS_ACTIVE=0
 ENV_BACKUP=""
 COOKIE_TMP=""
+BOT_API_BUILD_DIR=""
 
 log(){ printf '\n[MelodyFetch][INFO] %s\n' "$*"; }
 ok(){ printf '[MelodyFetch][ OK ] %s\n' "$*"; }
@@ -62,45 +63,42 @@ NODE
   done
 }
 
-prompt_r2_configuration() {
-  local answer account bucket access secret tmp
-  if grep -q '^R2_ACCOUNT_ID=.' "$ENV_FILE" && grep -q '^R2_BUCKET=.' "$ENV_FILE" && grep -q '^R2_ACCESS_KEY_ID=.' "$ENV_FILE" && grep -q '^R2_SECRET_ACCESS_KEY=.' "$ENV_FILE"; then
-    printf '\n[MelodyFetch] Cloudflare R2 is already configured. Replace credentials? [y/N]: ' > /dev/tty
-    IFS= read -r answer < /dev/tty || answer=""
-    [[ "$answer" =~ ^[Yy]$ ]] || { ok "Existing Cloudflare R2 settings preserved."; return 0; }
+prompt_telegram_api_credentials() {
+  local api_id api_hash tmp
+  api_id="$(sed -n 's/^TELEGRAM_API_ID=//p' "$ENV_FILE" | tail -n 1)"
+  api_hash="$(sed -n 's/^TELEGRAM_API_HASH=//p' "$ENV_FILE" | tail -n 1)"
+  if [[ "$api_id" =~ ^[0-9]+$ && "$api_id" -gt 0 && "$api_hash" =~ ^[A-Fa-f0-9]{32}$ ]]; then
+    ok "Existing Telegram API ID/Hash found and preserved."
   else
-    printf '\n[MelodyFetch] Configure Cloudflare R2 for files larger than 50 MB now? [y/N]: ' > /dev/tty
-    IFS= read -r answer < /dev/tty || answer=""
-    [[ "$answer" =~ ^[Yy]$ ]] || { warn "R2 skipped. The standard Telegram Bot API can only receive uploads up to 50 MB; configure R2 later in /opt/melodyfetch/.env."; return 0; }
+    printf '\n[MelodyFetch] Local Telegram Bot API is required for complete files up to 1900 MB.\n' > /dev/tty
+    printf 'Get API ID and API Hash at https://my.telegram.org/apps\n' > /dev/tty
+    while true; do
+      printf 'Telegram API ID: ' > /dev/tty
+      IFS= read -r api_id < /dev/tty || api_id=""
+      printf 'Telegram API Hash (hidden): ' > /dev/tty
+      IFS= read -r -s api_hash < /dev/tty || api_hash=""
+      printf '\n' > /dev/tty
+      [[ "$api_id" =~ ^[0-9]+$ && "$api_id" -gt 0 ]] || { warn "API ID must be a positive number."; continue; }
+      [[ "$api_hash" =~ ^[A-Fa-f0-9]{32}$ ]] || { warn "API Hash must contain 32 hexadecimal characters."; continue; }
+      break
+    done
   fi
-  printf 'Cloudflare Account ID: ' > /dev/tty
-  IFS= read -r account < /dev/tty
-  printf 'R2 bucket name: ' > /dev/tty
-  IFS= read -r bucket < /dev/tty
-  printf 'R2 Access Key ID: ' > /dev/tty
-  IFS= read -r access < /dev/tty
-  printf 'R2 Secret Access Key (hidden): ' > /dev/tty
-  IFS= read -r -s secret < /dev/tty
-  printf '\n' > /dev/tty
-  [[ "$account" =~ ^[a-fA-F0-9]{32}$ ]] || die "Cloudflare Account ID must be 32 hexadecimal characters."
-  [[ "$bucket" =~ ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$ ]] || die "Invalid R2 bucket name."
-  [[ -n "$access" && -n "$secret" ]] || die "R2 access key and secret cannot be empty."
   tmp="$(mktemp)"
-  awk '!/^R2_ACCOUNT_ID=/ && !/^R2_BUCKET=/ && !/^R2_ACCESS_KEY_ID=/ && !/^R2_SECRET_ACCESS_KEY=/' "$ENV_FILE" > "$tmp"
-  printf '\nR2_ACCOUNT_ID=%s\nR2_BUCKET=%s\nR2_ACCESS_KEY_ID=%s\nR2_SECRET_ACCESS_KEY=%s\nR2_URL_TTL_SECONDS=86400\nR2_OBJECT_TTL_HOURS=24\n' "$account" "$bucket" "$access" "$secret" >> "$tmp"
+  awk '!/^TELEGRAM_API_ID=/ && !/^TELEGRAM_API_HASH=/ && !/^TELEGRAM_API_ROOT=/ && !/^R2_/' "$ENV_FILE" > "$tmp"
+  printf '\nTELEGRAM_API_ID=%s\nTELEGRAM_API_HASH=%s\nTELEGRAM_API_ROOT=http://127.0.0.1:8081\nMAX_DOWNLOAD_SIZE_MB=1900\n' "$api_id" "$api_hash" >> "$tmp"
   install -m 600 "$tmp" "$ENV_FILE"
   rm -f "$tmp"
-  unset secret
-  ok "Cloudflare R2 credentials saved to .env with restricted permissions."
+  unset api_hash
+  ok "Telegram API credentials saved securely in .env."
 }
 
 die(){ printf '\n[MelodyFetch][FAIL] %s\n' "$*" >&2; exit 1; }
-cleanup(){ if [[ -n "$ENV_BACKUP" ]]; then rm -f "$ENV_BACKUP"; fi; if [[ -n "$COOKIE_TMP" ]]; then rm -f "$COOKIE_TMP"; fi; }
+cleanup(){ if [[ -n "$ENV_BACKUP" ]]; then rm -f "$ENV_BACKUP"; fi; if [[ -n "$COOKIE_TMP" ]]; then rm -f "$COOKIE_TMP"; fi; if [[ -n "$BOT_API_BUILD_DIR" ]]; then rm -rf "$BOT_API_BUILD_DIR"; fi; }
 on_error(){
   local code=$?
   printf '\n[MelodyFetch][FAIL] Update failed (exit %s). Success is NOT claimed.\n' "$code" >&2
   if [[ -n "$ENV_BACKUP" && -f "$ENV_BACKUP" ]]; then
-    cp "$ENV_BACKUP" "$APP_DIR/.env" && sed -i '/^TELEGRAM_API_ID=/d; /^TELEGRAM_API_HASH=/d; /^TELEGRAM_API_ROOT=/d' "$APP_DIR/.env" && chmod 600 "$APP_DIR/.env"
+    cp "$ENV_BACKUP" "$APP_DIR/.env" && chmod 600 "$APP_DIR/.env"
     echo "[MelodyFetch][INFO] Restored the existing .env configuration using Telegram hosted Bot API (legacy Local Bot API settings removed). "
   fi
   if [[ "$POT_WAS_ACTIVE" == "1" ]]; then
@@ -133,18 +131,14 @@ systemctl is-active --quiet "$POT_SERVICE" && POT_WAS_ACTIVE=1 || true
 log "Updating the existing installation in place. Project data and settings will be retained."
 log "The .env file is backed up temporarily; data/, downloads/, cookies.txt and .venv are retained."
 systemctl stop "$SERVICE" 2>/dev/null || true
-# Return bots previously connected to Local Bot API to Telegram's hosted Bot API.
+# Move bots from the hosted Bot API to Local Bot API only once.
 OLD_API_ROOT="$(sed -n 's/^TELEGRAM_API_ROOT=//p' "$ENV_BACKUP" | tail -n 1)"
 OLD_BOT_TOKEN="$(sed -n 's/^BOT_TOKEN=//p' "$ENV_BACKUP" | tail -n 1)"
-if [[ "$OLD_API_ROOT" == "http://127.0.0.1:8081" && -n "$OLD_BOT_TOKEN" ]]; then
-  curl -fsS --max-time 20 -X POST "$OLD_API_ROOT/bot$OLD_BOT_TOKEN/logOut" >/dev/null || warn "Local Bot API logout did not confirm; check Telegram polling after update."
+if [[ "$OLD_API_ROOT" != "http://127.0.0.1:8081" && -n "$OLD_BOT_TOKEN" ]]; then
+  LOGOUT_RESULT="$(curl -fsS --max-time 30 -X POST "https://api.telegram.org/bot$OLD_BOT_TOKEN/logOut")" || die "Could not log out the bot from Telegram's hosted Bot API."
+  grep -q '"ok"[[:space:]]*:[[:space:]]*true' <<< "$LOGOUT_RESULT" || die "Telegram did not confirm logOut. Response: $LOGOUT_RESULT"
+  ok "Bot logged out from Telegram's hosted Bot API."
 fi
-systemctl disable --now melodyfetch-telegram-api 2>/dev/null || true
-rm -f /etc/systemd/system/melodyfetch-telegram-api.service
-rm -rf "$APP_DIR/.telegram-bot-api-src" "$APP_DIR/.telegram-bot-api-data"
-rm -f "$APP_DIR/.local/bin/telegram-bot-api"
-rmdir "$APP_DIR/.local/bin" "$APP_DIR/.local" 2>/dev/null || true
-sed -i '/^TELEGRAM_API_ID=/d; /^TELEGRAM_API_HASH=/d; /^TELEGRAM_API_ROOT=/d' "$APP_DIR/.env"
 systemctl stop "$POT_SERVICE" 2>/dev/null || true
 
 git config --global --add safe.directory "$APP_DIR" || true
@@ -160,8 +154,8 @@ fi
 printf '%s\n' "$VERSION" > "$APP_DIR/.melodyfetch-ref"
 COMMIT="$(git rev-parse --short HEAD)"
 cp "$ENV_BACKUP" "$APP_DIR/.env"
-sed -i '/^TELEGRAM_API_ID=/d; /^TELEGRAM_API_HASH=/d; /^TELEGRAM_API_ROOT=/d' "$APP_DIR/.env"
 chmod 600 "$APP_DIR/.env"
+prompt_telegram_api_credentials
 ok "Source updated to ref $VERSION (commit $COMMIT); existing settings restored and legacy Local Bot API credentials removed."
 
 log "Updating Node.js application dependencies."
@@ -188,6 +182,56 @@ fi
   npx tsc
 )
 ok "Local PO Token provider built."
+
+if ! command -v telegram-bot-api >/dev/null 2>&1; then
+  log "Installing build dependencies for the official Telegram Bot API."
+  mkdir -p /var/lib/melodyfetch
+  PACKAGE_MANIFEST="/var/lib/melodyfetch/apt-packages-installed-by-melodyfetch"
+  BEFORE_PACKAGES="$(mktemp)"
+  AFTER_PACKAGES="$(mktemp)"
+  dpkg-query -W -f='${db:Status-Status} ${binary:Package}\n' 2>/dev/null | awk '$1=="installed"{print $2}' | sort -u > "$BEFORE_PACKAGES"
+  apt-get update
+  apt-get install -y build-essential cmake gperf libssl-dev zlib1g-dev
+  dpkg-query -W -f='${db:Status-Status} ${binary:Package}\n' 2>/dev/null | awk '$1=="installed"{print $2}' | sort -u > "$AFTER_PACKAGES"
+  comm -13 "$BEFORE_PACKAGES" "$AFTER_PACKAGES" >> "$PACKAGE_MANIFEST"
+  touch "$PACKAGE_MANIFEST"
+  sort -u -o "$PACKAGE_MANIFEST" "$PACKAGE_MANIFEST"
+  rm -f "$BEFORE_PACKAGES" "$AFTER_PACKAGES"
+  BOT_API_BUILD_DIR="$(mktemp -d /var/tmp/melodyfetch-bot-api.XXXXXX)"
+  git clone --depth 1 --recursive https://github.com/tdlib/telegram-bot-api.git "$BOT_API_BUILD_DIR/source"
+  cmake -S "$BOT_API_BUILD_DIR/source" -B "$BOT_API_BUILD_DIR/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local
+  cmake --build "$BOT_API_BUILD_DIR/build" --target install -- -j1
+  rm -rf "$BOT_API_BUILD_DIR"
+  BOT_API_BUILD_DIR=""
+  command -v telegram-bot-api >/dev/null 2>&1 || die "telegram-bot-api binary was not installed."
+  ok "Official Local Telegram Bot API compiled."
+fi
+install -d -o melodyfetch -g melodyfetch -m 700 /var/lib/melodyfetch/telegram-bot-api
+
+cat > /etc/systemd/system/melodyfetch-telegram-api.service <<EOF
+[Unit]
+Description=Official Telegram Bot API Server (Local Mode)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=melodyfetch
+Group=melodyfetch
+EnvironmentFile=$ENV_FILE
+ExecStart=/usr/local/bin/telegram-bot-api --api-id=${TELEGRAM_API_ID} --api-hash=${TELEGRAM_API_HASH} --local --http-port=8081 --dir=/var/lib/melodyfetch/telegram-bot-api
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/lib/melodyfetch/telegram-bot-api
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
+EOF
 
 log "Writing the localhost-only PO Token provider service."
 cat > "/etc/systemd/system/$POT_SERVICE.service" <<EOF
@@ -218,8 +262,8 @@ EOF
 cat > "/etc/systemd/system/$SERVICE.service" <<EOF
 [Unit]
 Description=MelodyFetch Telegram Bot
-After=network-online.target $POT_SERVICE.service
-Wants=network-online.target $POT_SERVICE.service
+After=network-online.target $POT_SERVICE.service melodyfetch-telegram-api.service
+Wants=network-online.target $POT_SERVICE.service melodyfetch-telegram-api.service
 
 [Service]
 Type=simple
@@ -247,10 +291,9 @@ npm run check
 npm test
 ok "Application checks and tests passed."
 
-log "Checking optional Cloudflare R2 configuration for large-file delivery."
-prompt_r2_configuration
+log "Checking Local Telegram Bot API configuration."
 chmod 600 "$APP_DIR/.env"
-ok "Cloudflare R2 configuration checked; no Telegram API ID/Hash is required."
+ok "Local Telegram Bot API configuration is ready."
 
 prompt_youtube_cookies
 
@@ -260,6 +303,8 @@ chmod 600 "$APP_DIR/.env"
 systemctl daemon-reload
 systemctl enable --now "$POT_SERVICE"
 systemctl is-active --quiet "$POT_SERVICE" || die "PO Token provider did not become active. Check journalctl -u $POT_SERVICE."
+systemctl enable --now melodyfetch-telegram-api
+systemctl is-active --quiet melodyfetch-telegram-api || die "Local Telegram Bot API did not become active. Check journalctl -u melodyfetch-telegram-api."
 systemctl enable --now "$SERVICE"
 systemctl restart "$SERVICE"
 systemctl is-active --quiet "$SERVICE" || die "Service did not become active after update."
@@ -272,4 +317,5 @@ echo "YouTube cookie preference and data/settings.json were preserved; a new coo
 echo "Configuration, data/, downloads/ and the existing cookies.txt file were preserved."
 echo "Status: systemctl status $SERVICE --no-pager"
 echo "Provider: systemctl status $POT_SERVICE --no-pager"
+echo "Local Telegram API: systemctl status melodyfetch-telegram-api --no-pager"
 echo "Logs: journalctl -u $SERVICE -n 50 --no-pager"
