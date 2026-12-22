@@ -99,7 +99,7 @@ on_error(){
   printf '\n[MelodyFetch][FAIL] Update failed (exit %s). Success is NOT claimed.\n' "$code" >&2
   if [[ -n "$ENV_BACKUP" && -f "$ENV_BACKUP" ]]; then
     cp "$ENV_BACKUP" "$APP_DIR/.env" && chmod 600 "$APP_DIR/.env"
-    echo "[MelodyFetch][INFO] Restored the existing .env configuration using Telegram hosted Bot API (legacy Local Bot API settings removed). "
+    echo "[MelodyFetch][INFO] Restored the previous .env configuration. If Local Bot API migration was in progress, rerun the updater after reviewing the error. "
   fi
   if [[ "$POT_WAS_ACTIVE" == "1" ]]; then
     systemctl start "$POT_SERVICE" || echo "[MelodyFetch][WARN] Could not restart PO Token provider; inspect journalctl -u $POT_SERVICE."
