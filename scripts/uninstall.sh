@@ -148,53 +148,20 @@ else
   warn "No APT source/key manifest found; no untracked source files will be removed."
 fi
 
-log "Purging only packages recorded by the MelodyFetch installer."
-packages=()
+log "Leaving system-level APT packages installed for safety."
+TRACKED_APT_COUNT=0
 if [[ -s "$PACKAGE_MANIFEST" ]]; then
-  mapfile -t packages < "$PACKAGE_MANIFEST"
-  ok "Found ${#packages[@]} tracked APT package(s)."
-  # Multiple passes allow packages that depend on one another to be removed safely.
-  for pass in 1 2 3; do
-    (("${#packages[@]}" == 0)) && break
-    log "APT cleanup pass $pass: ${#packages[@]} package(s) remain."
-    remaining=()
-    for pkg in "${packages[@]}"; do
-      status="$(dpkg-query -W -f='${db:Status-Status}' "$pkg" 2>/dev/null || true)"
-      if [[ "$status" != "installed" ]]; then
-        ok "Already absent: $pkg"
-        continue
-      fi
-      # Never use autoremove. APT decides whether this package can be purged
-      # without breaking declared dependencies of other installed packages.
-      if apt-get purge -y --no-auto-remove "$pkg"; then
-        status_after="$(dpkg-query -W -f='${db:Status-Status}' "$pkg" 2>/dev/null || true)"
-        if [[ "$status_after" != "installed" ]]; then
-          REMOVED_PACKAGES+=("$pkg")
-          ok "Dependency removed: $pkg"
-        else
-          remaining+=("$pkg")
-          warn "APT command completed but package remains installed: $pkg"
-        fi
-      else
-        remaining+=("$pkg")
-        warn "Kept package: $pkg (APT refused/failed; it may still be required by another package)."
-      fi
-    done
-    packages=("${remaining[@]}")
-  done
-else
-  warn "No APT package manifest found. System packages will be left untouched."
+  TRACKED_APT_COUNT="$(grep -cve '^[[:space:]]*$' "$PACKAGE_MANIFEST" || true)"
 fi
+warn "Preserving $TRACKED_APT_COUNT APT packages. The install-time list includes transitive libraries and cannot safely prove that no other service uses them."
+packages=()
+KEPT_PACKAGES=()
 
-for pkg in "${packages[@]}"; do
-  KEPT_PACKAGES+=("$pkg")
-done
-
-log "Finalizing dependency tracking metadata."
-if (("${#packages[@]}" == 0)); then
-  if rm -rf -- "$STATE_DIR"; then ok "Tracking metadata removed."; else step_fail "Could not remove $STATE_DIR."; fi
+log "Removing MelodyFetch dependency-tracking metadata."
+if rm -rf -- "$STATE_DIR"; then
+  ok "MelodyFetch tracking metadata removed."
 else
-  warn "Keeping $STATE_DIR because some tracked packages remain. Their manifest is preserved so cleanup can be retried later."
+  step_fail "Could not remove tracking metadata at $STATE_DIR."
 fi
 
 log "Uninstallation report"
@@ -203,10 +170,7 @@ printf '  systemd unit: %s\n' "$([[ ! -e "/etc/systemd/system/$SERVICE.service" 
 printf '  Python venv / Node dependencies: %s\n' "$([[ ! -e "$APP_DIR/.venv" && ! -e "$APP_DIR/node_modules" ]] && echo "REMOVED with app directory" || echo "STILL EXISTS")"
 printf '  Node.js dependencies removed with project: %s\n' "${#NODE_DEPENDENCIES[@]}"
 printf '  Python packages removed with virtualenv: %s\n' "${#PYTHON_DEPENDENCIES[@]}"
-printf '  APT packages purged: %s\n' "${#REMOVED_PACKAGES[@]}"
-for pkg in "${REMOVED_PACKAGES[@]}"; do printf '    [REMOVED] %s\n' "$pkg"; done
-printf '  APT packages kept: %s\n' "${#KEPT_PACKAGES[@]}"
-for pkg in "${KEPT_PACKAGES[@]}"; do printf '    [KEPT] %s (not safe/possible to remove)\n' "$pkg"; done
+printf '  APT packages purged: 0 (system packages intentionally preserved)'
 
 if (("${#FAILED_STEPS[@]}" > 0)); then
   printf '  Failed steps: %s\n' "${#FAILED_STEPS[@]}"
@@ -224,12 +188,10 @@ else
 fi
 df -h /
 
-if [[ ${#FAILED_STEPS[@]} -eq 0 && ${#KEPT_PACKAGES[@]} -eq 0 && ! -e "$APP_DIR" && ! -e "/etc/systemd/system/$SERVICE.service" && ! -e "/etc/systemd/system/$POT_SERVICE.service" && ! -e "/etc/systemd/system/$LOCAL_API_SERVICE.service" ]]; then
+if [[ ${#FAILED_STEPS[@]} -eq 0 && ! -e "$APP_DIR" && ! -e "/etc/systemd/system/$SERVICE.service" && ! -e "/etc/systemd/system/$POT_SERVICE.service" && ! -e "/etc/systemd/system/$LOCAL_API_SERVICE.service" ]]; then
   echo
   ok "MELODYFETCH UNINSTALLED SUCCESSFULLY."
-  if (("${#REMOVED_PACKAGES[@]}" == 0)); then
-    echo "No tracked APT packages needed purging (they may have existed before installation or were already absent)."
-  fi
+  echo "System-level APT packages were preserved to avoid removing dependencies used by other software."
 else
   echo
   warn "UNINSTALL FINISHED WITH WARNINGS. Review the [KEPT]/[FAILED] items above; success is NOT claimed."
