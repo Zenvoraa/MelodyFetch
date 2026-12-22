@@ -165,6 +165,10 @@ if systemctl is-active --quiet "$POT_SERVICE"; then
   log "Stopping the existing PO Token provider service."
   systemctl stop "$POT_SERVICE"
 fi
+if systemctl is-active --quiet melodyfetch-telegram-api; then
+  log "Stopping the existing Local Telegram Bot API before replacing its project files."
+  systemctl stop melodyfetch-telegram-api
+fi
 if [[ -f "$ENV_FILE" ]]; then
   BACKUP="$(mktemp)"
   cp "$ENV_FILE" "$BACKUP"
