@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 
 APP_DIR="/opt/melodyfetch"
+ENV_FILE="$APP_DIR/.env"
 REPO="https://github.com/Zenvoraa/MelodyFetch.git"
 VERSION="${1:-main}"
 [[ "$VERSION" == "latest" ]] && VERSION="main"
