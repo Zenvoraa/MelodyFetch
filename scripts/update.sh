@@ -32,7 +32,7 @@ prompt_youtube_cookies() {
     done < /dev/tty
     first_line="$(head -n 1 "$COOKIE_TMP" | tr -d '\r' | sed 's/^\xEF\xBB\xBF//')"
     if { [[ "$first_line" == "# Netscape HTTP Cookie File" ]] || [[ "$first_line" == "# HTTP Cookie File" ]]; } &&
-      awk -F '\t' '!/^#/ && NF>=7 {d=$1; sub(/^#HttpOnly_/, "", d); sub(/^\./, "", d); d=tolower(d); if(d=="youtube.com" || d ~ /\.youtube\.com$/ || d=="google.com" || d ~ /\.google\.com$/) n++} END{exit(n==0)}' "$COOKIE_TMP"; then
+      awk -F '\t' 'NF>=7 {d=$1; sub(/^#HttpOnly_/, "", d); if(d ~ /^#/) next; sub(/^\./, "", d); d=tolower(d); if(d=="youtube.com" || d ~ /\.youtube\.com$/ || d=="google.com" || d ~ /\.google\.com$/) n++} END{exit(n==0)}' "$COOKIE_TMP"; then
       install -d -m 700 "$APP_DIR/data"
       install -m 600 "$COOKIE_TMP" "$APP_DIR/data/youtube-cookies.txt"
       node - "$APP_DIR/data/settings.json" <<'NODE'
