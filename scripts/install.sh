@@ -266,8 +266,8 @@ EOF
 cat > "/etc/systemd/system/$SERVICE.service" <<EOF
 [Unit]
 Description=MelodyFetch Telegram Bot
-After=network-online.target $POT_SERVICE.service
-Wants=network-online.target $POT_SERVICE.service
+After=network-online.target $POT_SERVICE.service melodyfetch-telegram-api.service
+Wants=network-online.target $POT_SERVICE.service melodyfetch-telegram-api.service
 
 [Service]
 Type=simple
