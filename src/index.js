@@ -126,7 +126,8 @@ function adminKeyboard() {
   return Markup.inlineKeyboard([
     [Markup.button.callback('🔛 Enable force join','adm_fj_on')],
     [Markup.button.callback('🔕 Disable force join','adm_fj_off')],
-    [Markup.button.callback('📋 List channels','adm_fj_list')]
+    [Markup.button.callback('📋 List channels','adm_fj_list')],
+    [Markup.button.callback('🍪 مدیریت کوکی YouTube','adm_yc')]
   ]);
 }
 bot.command('admin', ctx => {
@@ -178,6 +179,11 @@ bot.command('removechannel', async ctx => {
   settings.channels = settings.channels.filter(ch => String(ch.id) !== target && String(ch.username || '').replace(/^@/,'').toLowerCase() !== target);
   if (settings.channels.length === before) return ctx.reply('کانال پیدا نشد.');
   await saveSettings(); return ctx.reply('کانال حذف شد.');
+});
+bot.action('adm_yc', async ctx => {
+  if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; }
+  await ctx.answerCbQuery();
+  return showYoutubeCookiePanel(ctx);
 });
 bot.action(/^adm_fj_(on|off|list)$/, async ctx => {
   if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; }
