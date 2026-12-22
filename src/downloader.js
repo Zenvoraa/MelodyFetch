@@ -101,9 +101,9 @@ async function downloadYouTube(url, quality, config) {
   if (!candidates.length) throw new Error('Download completed but no output file was found.');
   const file = path.join(dir, candidates[0]);
   const stat = await fs.stat(file);
-  if (stat.size > config.maxFileSizeMb * 1024 * 1024) {
+  if (stat.size > (config.maxDownloadSizeMb || 2048) * 1024 * 1024) {
     await fs.rm(file, {force:true});
-    throw new Error(`File exceeds Telegram limit (${config.maxFileSizeMb} MB).`);
+    throw new Error(`Video exceeds the configured VPS download limit (${config.maxDownloadSizeMb || 2048} MB).`);
   }
   const title = processResult.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1) || path.basename(file, path.extname(file));
   const caption = `🎬 ${title.slice(0, 650)}\n📺 YouTube | کیفیت انتخاب‌شده: ${height}p\n📦 حجم فایل: ${formatFileSize(stat.size)}`;
