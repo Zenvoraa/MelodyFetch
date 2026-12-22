@@ -221,56 +221,132 @@ async function downloadSoundCloud(url, config) {
 }
 
 
-function isInstagramProfileUrl(raw) {
-  const u = new URL(assertSupportedUrl(raw));
+function normalizeInstagramUrl(raw) {
+  const safe = assertSupportedUrl(raw);
+  const u = new URL(safe);
   const host = u.hostname.toLowerCase().replace(/^www\./, '');
-  if (!['instagram.com','m.instagram.com'].includes(host)) return false;
+  if (!['instagram.com','m.instagram.com'].includes(host)) throw new Error('Please send an Instagram URL.');
+  u.search = '';
+  u.hash = '';
+  u.hostname = 'www.instagram.com';
+  if (!u.pathname.endsWith('/')) u.pathname += '/';
+  return u.toString();
+}
+
+function instagramPathType(raw) {
+  const u = new URL(normalizeInstagramUrl(raw));
   const parts = u.pathname.split('/').filter(Boolean);
-  return parts.length === 1 && !['p','reel','reels','tv','stories','explore','accounts'].includes(parts[0].toLowerCase());
+  if (parts.length === 1 && !['p','reel','reels','tv','stories','explore','accounts','direct'].includes(parts[0].toLowerCase())) return 'profile';
+  if (parts[0] === 'stories') return parts[1] === 'highlights' ? 'highlight' : 'story';
+  if (['p','reel','reels','tv'].includes((parts[0] || '').toLowerCase())) return 'post';
+  throw new Error('این نوع لینک Instagram پشتیبانی نمی‌شود. لینک پروفایل، پست، Reel یا Story را ارسال کن.');
+}
+
+function isInstagramProfileUrl(raw) {
+  try { return instagramPathType(raw) === 'profile'; } catch { return false; }
+}
+
+function buildGalleryDlArgs(url, config, outputDir) {
+  const safeUrl = normalizeInstagramUrl(url);
+  const args = ['--directory', outputDir, '--no-mtime', '--write-metadata', safeUrl];
+  if (config.instagramCookiesPath) args.unshift('--cookies', config.instagramCookiesPath);
+  return args;
+}
+
+async function listInstagramMedia(dir, id, config) {
+  const allowed = new Set(['.jpg','.jpeg','.png','.webp','.mp4','.m4v','.mov']);
+  const files = [];
+  async function walk(current) {
+    for (const entry of await fs.readdir(current, { withFileTypes: true })) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) { await walk(full); continue; }
+      if (!entry.isFile() || (id && !entry.name.startsWith(id)) || !allowed.has(path.extname(entry.name).toLowerCase())) continue;
+      const stat = await fs.stat(full);
+      if (stat.size > config.maxFileSizeMb * 1024 * 1024) { await fs.rm(full, { force: true }); continue; }
+      files.push(full);
+    }
+  }
+  await walk(dir);
+  return files.sort();
 }
 
 async function getInstagramProfile(url, config) {
-  const safeUrl = assertSupportedUrl(url);
-  if (!isInstagramProfileUrl(safeUrl)) throw new Error('Please send a public Instagram profile URL.');
-  const result = await run(config.ytdlpPath,[
-    '--no-warnings','--dump-single-json','--flat-playlist','--playlist-end','1',
-    safeUrl
-  ],90000);
-  let data;
-  try { data = JSON.parse(result.stdout.trim().split(/\r?\n/).at(-1)); }
-  catch { throw new Error('Instagram profile information could not be read. The profile may be private or Instagram may require login.'); }
-  const first = (data.entries || []).find(Boolean) || {};
-  return {
-    username: data.uploader_id || data.id || new URL(safeUrl).pathname.split('/').filter(Boolean)[0],
-    name: data.uploader || data.channel || data.title || '',
-    description: data.description || '',
-    thumbnail: data.thumbnail || (Array.isArray(data.thumbnails) ? data.thumbnails.at(-1)?.url : null) || null,
-    followers: data.followers || data.follower_count || null,
-    posts: data.playlist_count || data.n_entries || null,
-    latestTitle: first.title || '',
-    latestUrl: first.url || first.webpage_url || ''
-  };
+  const safeUrl = normalizeInstagramUrl(url);
+  if (instagramPathType(safeUrl) !== 'profile') throw new Error('Please send an Instagram profile URL.');
+  const username = new URL(safeUrl).pathname.split('/').filter(Boolean)[0];
+  const args = [config.instagramHelperPath, 'profile', '--url', safeUrl, '--output', config.downloadDir];
+  if (config.instagramCookiesPath && await fs.access(config.instagramCookiesPath).then(()=>true).catch(()=>false)) args.push('--cookies', config.instagramCookiesPath);
+  try {
+    const result = await run(config.pythonPath || 'python3', args, 120000);
+    return JSON.parse(result.stdout.trim().split(/\r?\n/).at(-1));
+  } catch (error) {
+    // yt-dlp is retained as a best-effort public metadata fallback, not the sole Instagram engine.
+    try {
+      const result = await run(config.ytdlpPath, ['--no-warnings','--dump-single-json','--skip-download',safeUrl], 90000);
+      const data = JSON.parse(result.stdout.trim().split(/\r?\n/).at(-1));
+      return {
+        username: data.uploader_id || data.id || username,
+        name: data.uploader || data.channel || data.title || '',
+        description: data.description || '',
+        thumbnail: data.thumbnail || null,
+        followers: data.followers || data.follower_count || null,
+        posts: data.playlist_count || data.n_entries || null
+      };
+    } catch {
+      throw new Error('اطلاعات پروفایل از Instagram دریافت نشد. ممکن است Instagram ورود را الزامی کرده یا موقتاً درخواست‌ها را محدود کرده باشد. کوکی معتبر حسابی که به آن دسترسی دارید را از پنل ادمین ثبت کنید و دوباره تلاش کنید. جزئیات: ' + String(error.message || error).slice(-350));
+    }
+  }
 }
 
 async function downloadInstagram(url, config) {
-  const safeUrl = assertSupportedUrl(url);
-  const u = new URL(safeUrl);
-  const host = u.hostname.toLowerCase().replace(/^www\./, '');
-  if (!['instagram.com','m.instagram.com'].includes(host)) throw new Error('Please send an Instagram URL.');
-  if (isInstagramProfileUrl(safeUrl)) throw new Error('این لینک پروفایل است. ابتدا اطلاعات پروفایل را نمایش می‌دهیم؛ برای دانلود، لینک مستقیم Reel یا Post را ارسال کن.');
+  const safeUrl = normalizeInstagramUrl(url);
+  const type = instagramPathType(safeUrl);
+  if (type === 'profile') throw new Error('این لینک پروفایل است؛ برای مشاهده اطلاعات از خود لینک پروفایل استفاده کن و برای رسانه لینک پست، Reel یا Story را بفرست.');
   const dir = path.resolve(config.downloadDir);
-  await fs.mkdir(dir,{recursive:true,mode:0o700});
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
   const id = crypto.randomUUID();
-  const output = path.join(dir,id + '.%(ext)s');
-  const args = ['--no-playlist','--no-warnings','--restrict-filenames','--max-filesize',String(config.maxFileSizeMb)+'M','-f','best','--print','after_move:%(title)s','-o',output,safeUrl];
-  const result = await run(config.ytdlpPath,args,600000);
-  const candidates = (await fs.readdir(dir)).filter(n=>n.startsWith(id+'.')&&!n.endsWith('.part'));
-  if (!candidates.length) throw new Error('Instagram download completed but no media file was found.');
-  const file=path.join(dir,candidates[0]);
-  const stat=await fs.stat(file);
-  if(stat.size>config.maxFileSizeMb*1024*1024){await fs.rm(file,{force:true});throw new Error('Instagram file exceeds Telegram limit ('+config.maxFileSizeMb+' MB).');}
-  const title=result.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1)||'Instagram media';
-  return {file,title,caption:'📸 '+title.slice(0,600)+'\nInstagram | حجم: '+formatFileSize(stat.size),cleanup:()=>fs.rm(file,{force:true})};
+  const targetDir = path.join(dir, 'instagram-' + id);
+  await fs.mkdir(targetDir, { recursive: true, mode: 0o700 });
+  const helperArgs = [config.instagramHelperPath, 'download', '--url', safeUrl, '--output', targetDir];
+  if (config.instagramCookiesPath && await fs.access(config.instagramCookiesPath).then(()=>true).catch(()=>false)) helperArgs.push('--cookies', config.instagramCookiesPath);
+  const errors = [];
+  let files = [];
+  try {
+    await run(config.pythonPath || 'python3', helperArgs, 600000);
+    files = await listInstagramMedia(targetDir, '', config);
+  } catch (error) { errors.push('Instaloader: ' + error.message.slice(-500)); }
+
+  if (!files.length) {
+    await fs.rm(targetDir, { recursive: true, force: true });
+    await fs.mkdir(targetDir, { recursive: true, mode: 0o700 });
+    try {
+      await run(config.galleryDlPath || 'gallery-dl', buildGalleryDlArgs(safeUrl, config, targetDir), 600000);
+      files = await listInstagramMedia(targetDir, '', config);
+    } catch (error) { errors.push('gallery-dl: ' + error.message.slice(-500)); }
+  }
+  if (!files.length) {
+    await fs.rm(targetDir, { recursive: true, force: true });
+    await fs.mkdir(targetDir, { recursive: true, mode: 0o700 });
+    const output = path.join(targetDir, 'media.%(ext)s');
+    const args = ['--no-warnings','--restrict-filenames','--max-filesize',String(config.maxFileSizeMb)+'M','-f','best','-o',output];
+    if (config.instagramCookiesPath && await fs.access(config.instagramCookiesPath).then(()=>true).catch(()=>false)) args.push('--cookies',config.instagramCookiesPath);
+    args.push(safeUrl);
+    try {
+      await run(config.ytdlpPath, args, 600000);
+      files = await listInstagramMedia(targetDir, 'media.', config);
+    } catch (error) { errors.push('yt-dlp: ' + error.message.slice(-500)); }
+  }
+  if (!files.length) {
+    await fs.rm(targetDir, { recursive: true, force: true });
+    throw new Error('دانلود Instagram با هیچ‌یک از موتورهای Instaloader، gallery-dl و yt-dlp موفق نشد. لینک باید از طریق حساب/دسترسی مجاز شما قابل مشاهده باشد. ' + errors.join(' | ').slice(-1000));
+  }
+  const totalBytes = (await Promise.all(files.map(file => fs.stat(file)))).reduce((sum, stat) => sum + stat.size, 0);
+  const title = type === 'story' || type === 'highlight' ? 'Instagram Story' : 'Instagram media';
+  const caption = '📸 ' + title + '\nInstagram | ' + files.length + ' فایل\n📦 حجم مجموع: ' + formatFileSize(totalBytes);
+  return {
+    files, file: files[0], title, caption,
+    cleanup: () => fs.rm(targetDir, { recursive: true, force: true })
+  };
 }
 
-module.exports = { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInstagram, getInstagramProfile, isInstagramProfileUrl, assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError };
+module.exports = { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInstagram, getInstagramProfile, isInstagramProfileUrl, normalizeInstagramUrl, instagramPathType, buildGalleryDlArgs, assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError };
