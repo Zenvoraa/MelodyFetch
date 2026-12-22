@@ -274,7 +274,7 @@ bot.action('fj_check', async ctx => {
 });
 bot.action(/^l_(fa|en)$/, async ctx => { lang.set(ctx.chat.id,ctx.match[1]); await ctx.answerCbQuery(); return ctx.reply(t(ctx).welcome,menu(ctx)); });
 bot.action(/^p_(yt|sc)$/, async ctx => {
-  platform.set(ctx.chat.id,ctx.match[1]); quality.delete(ctx.chat.id); pendingUrl.delete(ctx.chat.id);
+  platform.set(ctx.chat.id,ctx.match[1]); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id); pendingUrl.delete(ctx.chat.id);
   await ctx.answerCbQuery(); return ctx.reply(t(ctx).send);
 });
 bot.action(/^q_(240p|360p|480p|720p|1080p)$/, async ctx => {
