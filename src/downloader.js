@@ -317,12 +317,16 @@ async function downloadInstagram(url, config) {
   } catch (error) { errors.push('Instaloader: ' + error.message.slice(-500)); }
 
   if (!files.length) {
+    await fs.rm(targetDir, { recursive: true, force: true });
+    await fs.mkdir(targetDir, { recursive: true, mode: 0o700 });
     try {
       await run(config.galleryDlPath || 'gallery-dl', buildGalleryDlArgs(safeUrl, config, targetDir), 600000);
       files = await listInstagramMedia(targetDir, '', config);
     } catch (error) { errors.push('gallery-dl: ' + error.message.slice(-500)); }
   }
   if (!files.length) {
+    await fs.rm(targetDir, { recursive: true, force: true });
+    await fs.mkdir(targetDir, { recursive: true, mode: 0o700 });
     const output = path.join(targetDir, 'media.%(ext)s');
     const args = ['--no-warnings','--restrict-filenames','--max-filesize',String(config.maxFileSizeMb)+'M','-f','best','-o',output];
     if (config.instagramCookiesPath && await fs.access(config.instagramCookiesPath).then(()=>true).catch(()=>false)) args.push('--cookies',config.instagramCookiesPath);
