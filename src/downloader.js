@@ -254,20 +254,19 @@ function buildGalleryDlArgs(url, config, outputDir) {
 }
 
 async function listInstagramMedia(dir, id, config) {
-  const names = await fs.readdir(dir);
   const allowed = new Set(['.jpg','.jpeg','.png','.webp','.mp4','.m4v','.mov']);
   const files = [];
-  for (const name of names) {
-    if (!name.startsWith(id) && id !== '') continue;
-    const full = path.join(dir, name);
-    const stat = await fs.stat(full);
-    if (!stat.isFile() || !allowed.has(path.extname(name).toLowerCase())) continue;
-    if (stat.size > config.maxFileSizeMb * 1024 * 1024) {
-      await fs.rm(full, { force: true });
-      continue;
+  async function walk(current) {
+    for (const entry of await fs.readdir(current, { withFileTypes: true })) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) { await walk(full); continue; }
+      if (!entry.isFile() || (id && !entry.name.startsWith(id)) || !allowed.has(path.extname(entry.name).toLowerCase())) continue;
+      const stat = await fs.stat(full);
+      if (stat.size > config.maxFileSizeMb * 1024 * 1024) { await fs.rm(full, { force: true }); continue; }
+      files.push(full);
     }
-    files.push(full);
   }
+  await walk(dir);
   return files.sort();
 }
 
