@@ -1,8 +1,8 @@
 {
   "name": "melodyfetch",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Bilingual Telegram bot for authorized media downloads",
+  "description": "Bilingual Telegram media downloader for YouTube, SoundCloud and public Instagram media",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
