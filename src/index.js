@@ -12,8 +12,8 @@ const settingsFile = path.join(dataDir, 'settings.json');
 const config = {
   downloadDir: path.resolve(process.env.DOWNLOAD_DIR || './downloads'),
   ytdlpPath: process.env.YTDLP_PATH || path.resolve(process.platform === 'win32' ? '.venv/Scripts/yt-dlp.exe' : '.venv/bin/yt-dlp'),
-  youtubeCookiesPath: process.env.YOUTUBE_COOKIES_PATH ? path.resolve(process.env.YOUTUBE_COOKIES_PATH) : '',
-  youtubeUseCookies: process.env.YOUTUBE_USE_COOKIES === 'true',
+  youtubeCookiesPath: path.join(dataDir, 'youtube-cookies.txt'),
+  youtubeUseCookies: false,
   maxFileSizeMb: Math.max(5, Math.min(49, Number(process.env.MAX_FILE_SIZE_MB || 49)))
 };
 const admins = new Set((process.env.ADMIN_CHAT_IDS || '').split(',').map(x => x.trim()).filter(Boolean));
@@ -21,7 +21,7 @@ const bot = new Telegraf(token);
 const busy = new Set();
 const maxConcurrentJobs = Math.max(1, Math.min(5, Number(process.env.MAX_CONCURRENT_JOBS || 2)));
 const lang = new Map(), platform = new Map(), pendingUrl = new Map(), quality = new Map();
-let settings = { forceJoinEnabled: false, channels: [] };
+let settings = { forceJoinEnabled: false, channels: [], youtubeCookiesEnabled: false, youtubeCookiesUpdatedAt: null };
 let settingsWrite = Promise.resolve();
 
 async function saveSettings() {
@@ -37,7 +37,7 @@ async function loadSettings() {
   await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
   try {
     const saved = JSON.parse(await fs.readFile(settingsFile, 'utf8'));
-    settings = { forceJoinEnabled: saved.forceJoinEnabled === true, channels: Array.isArray(saved.channels) ? saved.channels : [] };
+    settings = { forceJoinEnabled: saved.forceJoinEnabled === true, channels: Array.isArray(saved.channels) ? saved.channels : [], youtubeCookiesEnabled: saved.youtubeCookiesEnabled === true, youtubeCookiesUpdatedAt: typeof saved.youtubeCookiesUpdatedAt === 'string' ? saved.youtubeCookiesUpdatedAt : null };
   } catch (e) {
     if (e.code !== 'ENOENT') console.error('Settings read error:', e.message);
     await saveSettings();
@@ -74,6 +74,30 @@ async function checkAccess(ctx) {
 }
 async function showJoinPrompt(ctx) { return ctx.reply(t(ctx).join, joinKeyboard()); }
 
+async function hasYoutubeCookies() {
+  try { const stat = await fs.stat(config.youtubeCookiesPath); return stat.isFile() && stat.size > 0; }
+  catch { return false; }
+}
+function youtubeCookieKeyboard() {
+  return Markup.inlineKeyboard([
+    [Markup.button.callback('📊 وضعیت کوکی / Status','yc_status')],
+    [Markup.button.callback('🔛 فعال‌سازی / Enable','yc_on'), Markup.button.callback('🔕 غیرفعال‌سازی / Disable','yc_off')],
+    [Markup.button.callback('🗑 حذف کوکی / Delete','yc_delete')]
+  ]);
+}
+async function showYoutubeCookiePanel(ctx) {
+  const exists = await hasYoutubeCookies();
+  const enabled = settings.youtubeCookiesEnabled && exists;
+  const updated = settings.youtubeCookiesUpdatedAt || 'ثبت نشده';
+  return ctx.reply('مدیریت کوکی YouTube / YouTube Cookie Manager\\n' +
+    'فایل: ' + (exists ? 'موجود' : 'وجود ندارد') + '\\n' +
+    'استفاده: ' + (enabled ? 'فعال' : 'غیرفعال') + '\\n' +
+    'آخرین بارگذاری: ' + updated + '\\n\\n' +
+    'برای افزودن یا جایگزینی، فایل cookies.txt را به‌صورت Document برای ربات بفرست. پس از اعتبارسنجی، ذخیره و فعال می‌شود.\\n' +
+    'فایل کوکی را در چت عمومی نفرست. محتوای آن در پیام‌ها یا لاگ‌ها نمایش داده نمی‌شود.',
+    youtubeCookieKeyboard());
+}
+
 bot.use(async (ctx, next) => {
   if (!ctx.from || !ctx.chat) return next();
   if (!settings.forceJoinEnabled || settings.channels.length === 0 || isAdmin(ctx)) return next();
@@ -96,6 +120,7 @@ bot.command('cancel', ctx => {
   return ctx.reply('Cancelled. / لغو شد.');
 });
 bot.command('status', ctx => isAdmin(ctx) ? ctx.reply('MelodyFetch is online. / ربات فعال است.') : ctx.reply('Not authorized.'));
+bot.command('youtube_cookies', ctx => isAdmin(ctx) ? showYoutubeCookiePanel(ctx) : ctx.reply('Not authorized.'));
 
 function adminKeyboard() {
   return Markup.inlineKeyboard([
@@ -164,6 +189,65 @@ bot.action(/^adm_fj_(on|off|list)$/, async ctx => {
   if (ctx.match[1] === 'off') { settings.forceJoinEnabled = false; await saveSettings(); return ctx.reply('عضویت اجباری غیرفعال شد.'); }
   return ctx.reply(settings.channels.length ? settings.channels.map((ch,i) => (i+1) + '. ' + ch.title + ' (' + (ch.username || ch.id) + ')').join('\n') : 'هیچ کانالی ثبت نشده است.');
 });
+bot.action(/^yc_(status|on|off|delete)$/, async ctx => {
+  if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; }
+  const action = ctx.match[1];
+  await ctx.answerCbQuery();
+  if (action === 'status') return showYoutubeCookiePanel(ctx);
+  if (action === 'on') {
+    if (!(await hasYoutubeCookies())) return ctx.reply('ابتدا فایل معتبر cookies.txt را ارسال کن.');
+    settings.youtubeCookiesEnabled = true; await saveSettings();
+    return ctx.reply('استفاده از کوکی YouTube فعال شد.');
+  }
+  if (action === 'off') {
+    settings.youtubeCookiesEnabled = false; await saveSettings();
+    return ctx.reply('استفاده از کوکی YouTube غیرفعال شد. فایل حفظ شده است.');
+  }
+  settings.youtubeCookiesEnabled = false;
+  await fs.rm(config.youtubeCookiesPath, { force: true });
+  settings.youtubeCookiesUpdatedAt = null; await saveSettings();
+  return ctx.reply('فایل کوکی حذف شد و استفاده از آن غیرفعال شد.');
+});
+
+bot.on('document', async ctx => {
+  if (!isAdmin(ctx)) return;
+  const doc = ctx.message.document;
+  const maxBytes = 1024 * 1024;
+  if (doc.file_size && doc.file_size > maxBytes) return ctx.reply('حداکثر حجم فایل کوکی ۱ مگابایت است.');
+  try {
+    const fileUrl = await ctx.telegram.getFileLink(doc.file_id);
+    const response = await fetch(fileUrl.href, { signal: AbortSignal.timeout(30000) });
+    if (!response.ok) throw new Error('Telegram file download failed');
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (!buffer.length || buffer.length > maxBytes) return ctx.reply('حجم فایل نامعتبر است.');
+    const content = buffer.toString('utf8');
+    if (content.includes(String.fromCharCode(0))) return ctx.reply('فرمت فایل معتبر نیست.');
+    const rows = content.split(/\\r?\\n/).filter(line => {
+      const row = line.startsWith('#HttpOnly_') ? line.slice(10) : line;
+      if (!row || row.startsWith('#')) return false;
+      const fields = row.split('\\t');
+      const domain = (fields[0] || '').replace(/^\\./, '').toLowerCase();
+      return fields.length >= 7 && (domain === 'youtube.com' || domain.endsWith('.youtube.com') || domain === 'google.com' || domain.endsWith('.google.com'));
+    });
+    if (!/^# Netscape HTTP Cookie File/m.test(content) || rows.length === 0) {
+      return ctx.reply('فایل معتبر Netscape cookies.txt برای YouTube ارسال کن.');
+    }
+    await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
+    const temp = config.youtubeCookiesPath + '.tmp';
+    await fs.writeFile(temp, buffer, { mode: 0o600 });
+    await fs.chmod(temp, 0o600);
+    await fs.rename(temp, config.youtubeCookiesPath);
+    settings.youtubeCookiesEnabled = true;
+    settings.youtubeCookiesUpdatedAt = new Date().toISOString();
+    await saveSettings();
+    return ctx.reply('✅ کوکی دریافت، اعتبارسنجی و روی سرور ذخیره شد؛ استفاده از آن فعال است.\\nبرای مدیریت: /youtube_cookies');
+  } catch (error) {
+    await fs.rm(config.youtubeCookiesPath + '.tmp', { force: true }).catch(() => {});
+    console.error('YouTube cookie upload failed:', error.message);
+    return ctx.reply('ذخیره فایل کوکی انجام نشد. دوباره تلاش کن.');
+  }
+});
+
 bot.action('fj_check', async ctx => {
   await ctx.answerCbQuery();
   if (await checkAccess(ctx)) return ctx.reply(t(ctx).joined, menu(ctx));
@@ -197,7 +281,8 @@ async function processLink(ctx,url) {
   let result;
   try {
     await ctx.reply(t(ctx).working);
-    result = isYt ? await downloadYouTube(safe,quality.get(ctx.chat.id) || '720p',config) : await downloadSoundCloud(safe,config);
+    const downloadConfig = isYt ? { ...config, youtubeUseCookies: settings.youtubeCookiesEnabled && await hasYoutubeCookies() } : config;
+    result = isYt ? await downloadYouTube(safe,quality.get(ctx.chat.id) || '720p',downloadConfig) : await downloadSoundCloud(safe,downloadConfig);
     await ctx.replyWithDocument({source:result.file,filename:path.basename(result.file)},{caption:result.caption || t(ctx).done});
   } catch (e) { await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
   finally {
