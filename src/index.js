@@ -86,6 +86,7 @@ function youtubeCookieKeyboard() {
   ]);
 }
 async function showYoutubeCookiePanel(ctx) {
+  if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('برای امنیت حساب، مدیریت کوکی فقط در گفت‌وگوی خصوصی با ربات امکان‌پذیر است.');
   const exists = await hasYoutubeCookies();
   const enabled = settings.youtubeCookiesEnabled && exists;
   const updated = settings.youtubeCookiesUpdatedAt || 'ثبت نشده';
@@ -120,7 +121,7 @@ bot.command('cancel', ctx => {
   return ctx.reply('Cancelled. / لغو شد.');
 });
 bot.command('status', ctx => isAdmin(ctx) ? ctx.reply('MelodyFetch is online. / ربات فعال است.') : ctx.reply('Not authorized.'));
-bot.command('youtube_cookies', ctx => isAdmin(ctx) ? showYoutubeCookiePanel(ctx) : ctx.reply('Not authorized.'));
+bot.command('youtube_cookies', ctx => !isAdmin(ctx) ? ctx.reply('Not authorized.') : showYoutubeCookiePanel(ctx));
 
 function adminKeyboard() {
   return Markup.inlineKeyboard([
@@ -217,6 +218,7 @@ bot.action(/^yc_(status|on|off|delete)$/, async ctx => {
 
 bot.on('document', async ctx => {
   if (!isAdmin(ctx)) return;
+  if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('برای امنیت حساب، فایل کوکی را فقط در گفت‌وگوی خصوصی با ربات ارسال کن.');
   const doc = ctx.message.document;
   const maxBytes = 1024 * 1024;
   if (doc.file_size && doc.file_size > maxBytes) return ctx.reply('حداکثر حجم فایل کوکی ۱ مگابایت است.');
@@ -235,7 +237,8 @@ bot.on('document', async ctx => {
       const domain = (fields[0] || '').replace(/^\./, '').toLowerCase();
       return fields.length >= 7 && (domain === 'youtube.com' || domain.endsWith('.youtube.com') || domain === 'google.com' || domain.endsWith('.google.com'));
     });
-    if (!/^# Netscape HTTP Cookie File/m.test(content) || rows.length === 0) {
+    const firstLine = (content.split(/\r?\n/, 1)[0] || '').replace(/^\uFEFF/, '').trim();
+    if (!['# Netscape HTTP Cookie File', '# HTTP Cookie File'].includes(firstLine) || rows.length === 0) {
       return ctx.reply('فایل معتبر Netscape cookies.txt برای YouTube ارسال کن.');
     }
     await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
