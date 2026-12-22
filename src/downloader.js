@@ -129,9 +129,9 @@ async function downloadYouTubeAudio(url, config) {
   if (!candidates.length) throw new Error('Audio download completed but no output file was found.');
   const file = path.join(dir,candidates[0]);
   const stat = await fs.stat(file);
-  if (stat.size > config.maxFileSizeMb * 1024 * 1024) { await fs.rm(file,{force:true}); throw new Error(\`Audio file exceeds Telegram limit (\${config.maxFileSizeMb} MB).\`); }
+  if (stat.size > config.maxFileSizeMb * 1024 * 1024) { await fs.rm(file,{force:true}); throw new Error('Audio file exceeds Telegram limit (' + config.maxFileSizeMb + ' MB).'); }
   const title = processResult.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1) || path.basename(file,path.extname(file));
-  const caption = \`🎵 \${title.slice(0,650)}\n🎧 YouTube Audio | بالاترین کیفیت صوتی موجود (بدون تبدیل مجدد)\n📦 حجم فایل: \${formatFileSize(stat.size)}\`;
+  const caption = '🎵 ' + title.slice(0,650) + '\n🎧 YouTube Audio | بالاترین کیفیت صوتی موجود (بدون تبدیل مجدد)\n📦 حجم فایل: ' + formatFileSize(stat.size);
   return { file,title,caption,cleanup:() => fs.rm(file,{force:true}) };
 }
 
