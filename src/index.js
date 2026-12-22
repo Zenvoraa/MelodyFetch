@@ -266,12 +266,12 @@ bot.on('document', async ctx => {
       const buffer = Buffer.from(await response.arrayBuffer());
       if (!buffer.length || buffer.length > 1024 * 1024) throw new Error('Invalid cookie file size');
       const content = buffer.toString('utf8');
-      const header = (content.split(/\\r?\\n/,1)[0] || '').replace(/^\\uFEFF/,'').trim();
-      const instagramRows = content.split(/\\r?\\n/).filter(line => {
+      const header = (content.split(/\r?\n/,1)[0] || '').replace(/^\uFEFF/,'').trim();
+      const instagramRows = content.split(/\r?\n/).filter(line => {
         const row = line.startsWith('#HttpOnly_') ? line.slice(10) : line;
         if (!row || row.startsWith('#')) return false;
-        const fields = row.split('\\t');
-        const domain = (fields[0] || '').replace(/^\\./,'').toLowerCase();
+        const fields = row.split('\t');
+        const domain = (fields[0] || '').replace(/^\./,'').toLowerCase();
         return fields.length >= 7 && (domain === 'instagram.com' || domain.endsWith('.instagram.com'));
       });
       if (!['# Netscape HTTP Cookie File','# HTTP Cookie File'].includes(header) || !instagramRows.length) {
