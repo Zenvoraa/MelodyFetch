@@ -2,7 +2,7 @@ require('dotenv').config();
 const { Telegraf, Markup } = require('telegraf');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
-const { pipeline } = require('node:stream/promises');
+const crypto = require('node:crypto');
 const path = require('node:path');
 const { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInstagram, getInstagramProfile, isInstagramProfileUrl, assertSupportedUrl } = require('./downloader');
 
@@ -11,6 +11,7 @@ if (!token) { console.error('BOT_TOKEN is missing.'); process.exit(1); }
 const appDir = path.resolve(__dirname, '..');
 const dataDir = path.join(appDir, 'data');
 const settingsFile = path.join(dataDir, 'settings.json');
+const fileCachePath = path.join(dataDir, 'file-cache.json');
 const config = {
   downloadDir: path.resolve(process.env.DOWNLOAD_DIR || './downloads'),
   ytdlpPath: process.env.YTDLP_PATH || path.resolve(process.platform === 'win32' ? '.venv/Scripts/yt-dlp.exe' : '.venv/bin/yt-dlp'),
@@ -20,11 +21,11 @@ const config = {
   pythonPath: path.resolve(process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python'),
   galleryDlPath: path.resolve(process.platform === 'win32' ? '.venv/Scripts/gallery-dl.exe' : '.venv/bin/gallery-dl'),
   youtubeUseCookies: false,
-  maxFileSizeMb: Math.max(5, Math.min(49, Number(process.env.MAX_FILE_SIZE_MB || 49))),
-  maxDownloadSizeMb: Math.max(49, Math.min(2048, Number(process.env.MAX_YOUTUBE_DOWNLOAD_MB || 2048)))
+  maxFileSizeMb: Math.max(5, Math.min(1950, Number(process.env.MAX_DOWNLOAD_SIZE_MB || process.env.MAX_YOUTUBE_DOWNLOAD_MB || 1950))),
+  maxDownloadSizeMb: Math.max(5, Math.min(1950, Number(process.env.MAX_DOWNLOAD_SIZE_MB || process.env.MAX_YOUTUBE_DOWNLOAD_MB || 1950)))
 };
 const admins = new Set((process.env.ADMIN_CHAT_IDS || '').split(',').map(x => x.trim()).filter(Boolean));
-const bot = new Telegraf(token);
+const bot = new Telegraf(token, { telegram: { apiRoot: process.env.TELEGRAM_API_ROOT || 'https://api.telegram.org' } });
 const busy = new Set();
 const pendingCookieUpload = new Set();
 const pendingInstagramCookieUpload = new Set();
@@ -146,7 +147,52 @@ bot.command('cancel', ctx => {
   pendingUrl.delete(ctx.chat.id); platform.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id);
   return ctx.reply('Cancelled. / لغو شد.');
 });
-bot.command('status', ctx => isAdmin(ctx) ? ctx.reply('MelodyFetch is online. / ربات فعال است.') : ctx.reply('Not authorized.'));
+bot.command('status', ctx => isAdmin(ctx) ? ctx.reply('MelodyFetch is online. / ربات فعال است.\\nTelegram API: ' + (process.env.TELEGRAM_API_ROOT || 'official') + '\\nMax file: ' + config.maxFileSizeMb + ' MB') : ctx.reply('Not authorized.'));
+async function saveUploadedFileRecord(chatId, sentMessage, filename, size, platformName) {
+  const media = sentMessage.document || sentMessage.video || sentMessage.audio || sentMessage.photo?.at(-1);
+  if (!media?.file_id) throw new Error('Telegram upload succeeded but file_id was not returned.');
+  await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
+  let cache = [];
+  try { cache = JSON.parse(await fs.readFile(fileCachePath, 'utf8')); if (!Array.isArray(cache)) cache = []; } catch {}
+  const record = {
+    id: crypto.randomBytes(4).toString('hex'),
+    chatId: String(chatId),
+    fileId: media.file_id,
+    fileUniqueId: media.file_unique_id || null,
+    filename: String(filename).slice(0, 180),
+    size: Number(size) || 0,
+    platform: platformName,
+    createdAt: new Date().toISOString()
+  };
+  cache.push(record);
+  cache = cache.slice(-2000);
+  const temp = fileCachePath + '.tmp';
+  await fs.writeFile(temp, JSON.stringify(cache, null, 2) + '\\n', { mode: 0o600 });
+  await fs.chmod(temp, 0o600);
+  await fs.rename(temp, fileCachePath);
+  return record;
+}
+bot.command('myfiles', async ctx => {
+  let cache = [];
+  try { cache = JSON.parse(await fs.readFile(fileCachePath, 'utf8')); } catch {}
+  const mine = (Array.isArray(cache) ? cache : []).filter(item => item.chatId === String(ctx.chat.id)).slice(-10).reverse();
+  if (!mine.length) return ctx.reply('هنوز فایلی در آرشیو تلگرام شما ثبت نشده است. / No saved files yet.');
+  const rows = mine.map(item => [Markup.button.callback('📎 ' + item.filename.slice(0, 45), 'file_' + item.id)]);
+  return ctx.reply('فایل‌های ذخیره‌شده روی تلگرام / Your Telegram files:', Markup.inlineKeyboard(rows));
+});
+bot.action(/^file_([a-f0-9]{8})$/, async ctx => {
+  await ctx.answerCbQuery();
+  let cache = [];
+  try { cache = JSON.parse(await fs.readFile(fileCachePath, 'utf8')); } catch {}
+  const item = (Array.isArray(cache) ? cache : []).find(entry => entry.id === ctx.match[1] && entry.chatId === String(ctx.chat.id));
+  if (!item) return ctx.reply('این فایل در آرشیو پیدا نشد. / File not found.');
+  try {
+    await ctx.replyWithDocument(item.fileId, { caption: '📎 ' + item.filename });
+  } catch (error) {
+    console.error('Cached Telegram file resend failed:', error.message);
+    return ctx.reply('ارسال مجدد فایل انجام نشد؛ ممکن است شناسه فایل دیگر معتبر نباشد. / Could not resend this file.');
+  }
+});
 bot.command('youtube_cookies', ctx => !isAdmin(ctx) ? ctx.reply('Not authorized.') : showYoutubeCookiePanel(ctx));
 bot.command('instagram_cookies', ctx => !isAdmin(ctx) ? ctx.reply('Not authorized.') : showInstagramCookiePanel(ctx));
 
@@ -269,10 +315,16 @@ bot.on('document', async ctx => {
   const maxBytes = 1024 * 1024;
   if (doc.file_size && doc.file_size > maxBytes) return ctx.reply('حداکثر حجم فایل کوکی ۱ مگابایت است.');
   try {
-    const fileUrl = await ctx.telegram.getFileLink(doc.file_id);
-    const response = await fetch(fileUrl.href, { signal: AbortSignal.timeout(30000) });
-    if (!response.ok) throw new Error('Telegram file download failed');
-    const buffer = Buffer.from(await response.arrayBuffer());
+    const telegramFile = await ctx.telegram.getFile(doc.file_id);
+    let buffer;
+    if ((process.env.TELEGRAM_API_ROOT || '').startsWith('http://127.0.0.1:8081') && path.isAbsolute(telegramFile.file_path || '')) {
+      buffer = await fs.readFile(telegramFile.file_path);
+    } else {
+      const fileUrl = await ctx.telegram.getFileLink(doc.file_id);
+      const response = await fetch(fileUrl.href, { signal: AbortSignal.timeout(30000) });
+      if (!response.ok) throw new Error('Telegram file download failed');
+      buffer = Buffer.from(await response.arrayBuffer());
+    }
     if (!buffer.length || buffer.length > maxBytes) return ctx.reply('حجم فایل نامعتبر است.');
     const content = buffer.toString('utf8');
     if (content.includes(String.fromCharCode(0))) return ctx.reply('فرمت فایل معتبر نیست.');
@@ -325,36 +377,17 @@ bot.action(/^q_(240p|360p|480p|720p|1080p)$/, async ctx => {
   return processLink(ctx,pendingUrl.get(ctx.chat.id));
 });
 
-async function sendFileInChunks(ctx, file, caption) {
+async function uploadAndRemember(ctx, file, caption, platformName) {
   const stat = await fs.stat(file);
-  const chunkBytes = 45 * 1024 * 1024;
-  const total = Math.ceil(stat.size / chunkBytes);
-  const base = path.basename(file).replace(/[^a-zA-Z0-9._-]/g, '_');
-  const tempDir = path.join(config.downloadDir, '.telegram-chunks', base);
-  await fs.mkdir(tempDir, { recursive: true, mode: 0o700 });
-  try {
-    for (let index = 0; index < total; index++) {
-    const start = index * chunkBytes;
-    const end = Math.min(stat.size - 1, start + chunkBytes - 1);
-    const partPath = path.join(tempDir, base + '.part' + String(index + 1).padStart(3, '0') + '-of-' + String(total).padStart(3, '3'));
-    try {
-      await pipeline(
-        fsSync.createReadStream(file, { start, end }),
-        fsSync.createWriteStream(partPath, { mode: 0o600 })
-      );
-      const partCaption = (index === 0 && caption ? caption + '\\n\\n' : '') +
-        '📦 بخش ' + (index + 1) + ' از ' + total + ' | ' + (index === 0 ? 'ابتدای فایل' : 'ادامه فایل');
-      await ctx.replyWithDocument(
-        { source: partPath, filename: path.basename(partPath) },
-        { caption: partCaption.slice(0, 1000) }
-      );
-    } finally {
-      await fs.rm(partPath, { force: true }).catch(() => {});
-    }
-    }
-  } finally {
-    await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+  if (stat.size > config.maxFileSizeMb * 1024 * 1024) {
+    throw new Error('حجم فایل از سقف تنظیم‌شده ' + config.maxFileSizeMb + ' مگابایت بیشتر است. / File exceeds configured upload size.');
   }
+  const sent = await ctx.replyWithDocument(
+    { source: file, filename: path.basename(file) },
+    { caption: caption ? String(caption).slice(0, 1000) : undefined }
+  );
+  await saveUploadedFileRecord(ctx.chat.id, sent, path.basename(file), stat.size, platformName);
+  return sent;
 }
 
 async function processLink(ctx,url) {
@@ -400,6 +433,7 @@ async function processLink(ctx,url) {
   }
   busy.add(id);
   let result;
+  let allFilesUploaded = false;
   try {
     await ctx.reply(t(ctx).working);
     const downloadConfig = isYt ? { ...config, youtubeUseCookies: settings.youtubeCookiesEnabled && await hasYoutubeCookies() } : config;
@@ -410,19 +444,17 @@ async function processLink(ctx,url) {
       result = isYt ? await downloadYouTube(safe,quality.get(ctx.chat.id) || '720p',downloadConfig) : (isIg ? await downloadInstagram(safe,downloadConfig) : await downloadSoundCloud(safe,downloadConfig));
     }
     const mediaFiles = Array.isArray(result.files) ? result.files : [result.file];
+    const platformName = isYt ? (audioChoice.get(ctx.chat.id) === true ? 'YouTube Audio' : 'YouTube Video') : (isIg ? 'Instagram' : 'SoundCloud');
     for (let i = 0; i < mediaFiles.length; i++) {
-      const mediaStat = await fs.stat(mediaFiles[i]);
-      if (isYt && mediaStat.size > 49 * 1024 * 1024) {
-        const partCount = Math.ceil(mediaStat.size / (45 * 1024 * 1024));
-        await ctx.reply('حجم ویدیو از سقف ارسال مستقیم تلگرام بیشتر است؛ فایل را به ' + partCount + ' بخش ۴۵ مگابایتی تقسیم می‌کنم. پس از دریافت همه بخش‌ها باید آن‌ها را به ترتیب به هم متصل کنی.');
-        await sendFileInChunks(ctx, mediaFiles[i], result.caption || t(ctx).done);
-      } else {
-        await ctx.replyWithDocument({source:mediaFiles[i],filename:path.basename(mediaFiles[i])},{caption:i === 0 ? (result.caption || t(ctx).done) : undefined});
-      }
+      const caption = i === 0 ? (result.caption || t(ctx).done) : (platformName + ' | ' + (i + 1) + '/' + mediaFiles.length);
+      await uploadAndRemember(ctx, mediaFiles[i], caption, platformName);
     }
+    allFilesUploaded = true;
+    await ctx.reply('✅ فایل با موفقیت روی سرورهای تلگرام ذخیره شد. نسخه موقت VPS پس از تکمیل ارسال پاک می‌شود. برای ارسال دوباره از /myfiles استفاده کن.');
   } catch (e) { await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
   finally {
-    if (result) await result.cleanup().catch(() => {});
+    if (result && allFilesUploaded) await result.cleanup().catch(() => {});
+    else if (result) console.error('Upload incomplete; keeping temporary media for retry:', result.file || result.files);
     busy.delete(id); pendingUrl.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id);
   }
 }
