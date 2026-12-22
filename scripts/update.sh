@@ -304,6 +304,7 @@ systemctl daemon-reload
 systemctl enable --now "$POT_SERVICE"
 systemctl is-active --quiet "$POT_SERVICE" || die "PO Token provider did not become active. Check journalctl -u $POT_SERVICE."
 systemctl enable --now melodyfetch-telegram-api
+systemctl restart melodyfetch-telegram-api
 systemctl is-active --quiet melodyfetch-telegram-api || die "Local Telegram Bot API did not become active. Check journalctl -u melodyfetch-telegram-api."
 systemctl enable --now "$SERVICE"
 systemctl restart "$SERVICE"
