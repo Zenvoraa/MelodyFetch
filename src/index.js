@@ -329,10 +329,11 @@ async function sendFileInChunks(ctx, file, caption) {
   const stat = await fs.stat(file);
   const chunkBytes = 45 * 1024 * 1024;
   const total = Math.ceil(stat.size / chunkBytes);
-  const tempDir = path.join(config.downloadDir, '.telegram-chunks');
-  await fs.mkdir(tempDir, { recursive: true, mode: 0o700 });
   const base = path.basename(file).replace(/[^a-zA-Z0-9._-]/g, '_');
-  for (let index = 0; index < total; index++) {
+  const tempDir = path.join(config.downloadDir, '.telegram-chunks', base);
+  await fs.mkdir(tempDir, { recursive: true, mode: 0o700 });
+  try {
+    for (let index = 0; index < total; index++) {
     const start = index * chunkBytes;
     const end = Math.min(stat.size - 1, start + chunkBytes - 1);
     const partPath = path.join(tempDir, base + '.part' + String(index + 1).padStart(3, '0') + '-of-' + String(total).padStart(3, '3'));
@@ -350,8 +351,10 @@ async function sendFileInChunks(ctx, file, caption) {
     } finally {
       await fs.rm(partPath, { force: true }).catch(() => {});
     }
+    }
+  } finally {
+    await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
   }
-  await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
 }
 
 async function processLink(ctx,url) {
