@@ -133,8 +133,8 @@ bot.command('youtube_cookies', ctx => !isAdmin(ctx) ? ctx.reply('Not authorized.
 bot.command('instagram_session', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
   if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('برای امنیت Session، فقط در گفت‌وگوی خصوصی با ربات اقدام کن.');
-  const username = (ctx.message.text.split(/\\s+/)[1] || '').trim().replace(/^@/, '');
-  if (!/^[A-Za-z0-9._]{1,30}$/.test(username)) return ctx.reply('فرمت صحیح: /instagram_session YOUR_INSTAGRAM_USERNAME\\nسپس فایل Session خروجی Instaloader را به‌صورت Document ارسال کن.');
+  const username = (ctx.message.text.split(/\s+/)[1] || '').trim().replace(/^@/, '');
+  if (!/^[A-Za-z0-9._]{1,30}$/.test(username)) return ctx.reply('فرمت صحیح: /instagram_session YOUR_INSTAGRAM_USERNAME\nسپس فایل Session خروجی Instaloader را به‌صورت Document ارسال کن.');
   pendingInstagramSession.set(String(ctx.from.id), username);
   return ctx.reply('اکنون فایل Session خروجی Instaloader برای همین حساب را به‌صورت Document ارسال کن. رمز عبور را برای ربات یا در چت نفرست.');
 });
@@ -210,7 +210,7 @@ bot.action('adm_ig_session', async ctx => {
   if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; }
   await ctx.answerCbQuery();
   if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('مدیریت Session فقط در گفت‌وگوی خصوصی امکان‌پذیر است.');
-  return ctx.reply('Instagram Session: ' + (settings.instagramSessionUsername || 'تنظیم نشده') + '\\nبرای ثبت یا جایگزینی: /instagram_session USERNAME\\nبرای حذف: /instagram_session_remove');
+  return ctx.reply('Instagram Session: ' + (settings.instagramSessionUsername || 'تنظیم نشده') + '\nبرای ثبت یا جایگزینی: /instagram_session USERNAME\nبرای حذف: /instagram_session_remove');
 });
 bot.action('adm_yc', async ctx => {
   if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; }
@@ -255,7 +255,9 @@ bot.action(/^yc_(upload|status|on|off|delete)$/, async ctx => {
 bot.on('document', async ctx => {
   if (!isAdmin(ctx)) return;
   if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('برای امنیت حساب، فایل کوکی را فقط در گفت‌وگوی خصوصی با ربات ارسال کن.');
-  const adminId = String(ctx.from.id);\n  if (pendingInstagramSession.has(adminId)) {\n    const username = pendingInstagramSession.get(adminId);\n    pendingInstagramSession.delete(adminId);\n    const doc = ctx.message.document;\n    if (doc.file_size && doc.file_size > 1024 * 1024) return ctx.reply('فایل Session حداکثر ۱ مگابایت باشد.');\n    try {\n      const fileUrl = await ctx.telegram.getFileLink(doc.file_id);\n      const response = await fetch(fileUrl.href, {signal: AbortSignal.timeout(30000)});\n      if (!response.ok) throw new Error('Telegram download failed');\n      const buffer = Buffer.from(await response.arrayBuffer());\n      if (!buffer.length || buffer.length > 1024 * 1024) throw new Error('Invalid session size');\n      const parsed = JSON.parse(buffer.toString('utf8'));\n      if (!parsed || typeof parsed !== 'object' || !parsed.session || !parsed.ds_user_id) throw new Error('Not an Instaloader session file');\n      await fs.mkdir(dataDir,{recursive:true,mode:0o700}); await fs.chmod(dataDir,0o700);\n      const temp = config.instagramSessionPath + '.tmp';\n      await fs.writeFile(temp,buffer,{mode:0o600}); await fs.chmod(temp,0o600); await fs.rename(temp,config.instagramSessionPath);\n      config.instagramSessionUsername = username; settings.instagramSessionUsername = username; settings.instagramSessionUpdatedAt = new Date().toISOString(); await saveSettings();\n      return ctx.reply('✅ Session اینستاگرام ذخیره شد. برای حذف آن از /instagram_session_remove استفاده کن.');\n    } catch (error) {\n      await fs.rm(config.instagramSessionPath + '.tmp',{force:true}).catch(()=>{});\n      console.error('Instagram session upload failed:',error.message);\n      return ctx.reply('فایل معتبر Session مربوط به Instaloader نیست یا قابل خواندن نیست.');\n    }\n  }\n  if (!pendingCookieUpload.has(String(ctx.from.id))) return;
+  const adminId = String(ctx.from.id);
+  if (pendingInstagramSession.has(adminId)) {\n    const username = pendingInstagramSession.get(adminId);\n    pendingInstagramSession.delete(adminId);\n    const doc = ctx.message.document;\n    if (doc.file_size && doc.file_size > 1024 * 1024) return ctx.reply('فایل Session حداکثر ۱ مگابایت باشد.');\n    try {\n      const fileUrl = await ctx.telegram.getFileLink(doc.file_id);\n      const response = await fetch(fileUrl.href, {signal: AbortSignal.timeout(30000)});\n      if (!response.ok) throw new Error('Telegram download failed');\n      const buffer = Buffer.from(await response.arrayBuffer());\n      if (!buffer.length || buffer.length > 1024 * 1024) throw new Error('Invalid session size');\n      const parsed = JSON.parse(buffer.toString('utf8'));\n      if (!parsed || typeof parsed !== 'object' || !parsed.session || !parsed.ds_user_id) throw new Error('Not an Instaloader session file');\n      await fs.mkdir(dataDir,{recursive:true,mode:0o700}); await fs.chmod(dataDir,0o700);\n      const temp = config.instagramSessionPath + '.tmp';\n      await fs.writeFile(temp,buffer,{mode:0o600}); await fs.chmod(temp,0o600); await fs.rename(temp,config.instagramSessionPath);\n      config.instagramSessionUsername = username; settings.instagramSessionUsername = username; settings.instagramSessionUpdatedAt = new Date().toISOString(); await saveSettings();\n      return ctx.reply('✅ Session اینستاگرام ذخیره شد. برای حذف آن از /instagram_session_remove استفاده کن.');\n    } catch (error) {\n      await fs.rm(config.instagramSessionPath + '.tmp',{force:true}).catch(()=>{});\n      console.error('Instagram session upload failed:',error.message);\n      return ctx.reply('فایل معتبر Session مربوط به Instaloader نیست یا قابل خواندن نیست.');\n    }\n  }
+  if (!pendingCookieUpload.has(String(ctx.from.id))) return;
   pendingCookieUpload.delete(String(ctx.from.id));
   const doc = ctx.message.document;
   const maxBytes = 1024 * 1024;
@@ -364,7 +366,8 @@ async function processLink(ctx,url) {
     } else {
       if (isYt) result = await downloadYouTube(safe,quality.get(ctx.chat.id) || '720p',downloadConfig);\n      else if (isIg) { config.instagramSessionUsername = settings.instagramSessionUsername || ''; result = await downloadInstagram(safe,config); }\n      else result = await downloadSoundCloud(safe,downloadConfig);
     }
-    const mediaFiles = Array.isArray(result.files) ? result.files : [result.file];\n    for (let i=0;i<mediaFiles.length;i++) {\n      const file = mediaFiles[i];\n      await ctx.replyWithDocument({source:file,filename:path.basename(file)},{caption:i===0 ? (result.caption || t(ctx).done) : undefined});\n    }
+    const mediaFiles = Array.isArray(result.files) ? result.files : [result.file];
+    for (let i=0;i<mediaFiles.length;i++) {\n      const file = mediaFiles[i];\n      await ctx.replyWithDocument({source:file,filename:path.basename(file)},{caption:i===0 ? (result.caption || t(ctx).done) : undefined});\n    }
   } catch (e) { await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
   finally {
     if (result) await result.cleanup().catch(() => {});
