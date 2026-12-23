@@ -28,7 +28,14 @@ const admins = new Set((process.env.ADMIN_CHAT_IDS || '').split(',').map(x => x.
 const bot = new Telegraf(token, { telegram: { apiRoot: process.env.TELEGRAM_API_ROOT || 'http://127.0.0.1:8081' } });
 const busy = new Set();
 const queuedChats = new Set();
+const pendingChats = new Set();
 const jobQueue = [];
+const requestWindows = new Map();
+const requestCooldowns = new Map();
+const REQUEST_WINDOW_MS = 60 * 1000;
+const REQUEST_LIMIT = 5;
+const REQUEST_COOLDOWN_MS = 60 * 1000;
+const MIN_REQUEST_GAP_MS = 5 * 1000;
 let activeDownloadJobs = 0;
 const pendingCookieUpload = new Set();
 const pendingInstagramCookieUpload = new Set();
@@ -63,6 +70,33 @@ const texts = {
   en: { welcome:'Welcome to MelodyFetch. Choose a platform:', yt:'YouTube', sc:'SoundCloud', ig:'Instagram', send:'Now send the link.', quality:'Choose video quality:', audio:'Which format would you like to download?', audioYes:'🎬 Video only', audioNo:'🎵 Audio only', audioDone:'Preparing the audio file…', working:'Processing your authorized link…', bad:'Send a valid YouTube, SoundCloud, or Instagram URL.', fail:'Could not process:', busy:'You already have a job running. Please wait.', done:'Your file is ready.', legal:'Only download content you own or are authorized to download.', join:'Join all channels below, then tap “Check membership” to use the bot.', joined:'Membership verified. You can now use the bot.', notJoined:'Membership in all required channels has not been verified yet. Join and try again.' }
 };
 const getLang = ctx => lang.get(ctx.chat.id) || (process.env.DEFAULT_LANGUAGE === 'en' ? 'en' : 'fa');
+function requestGate(ctx) {
+  const id = String(ctx.chat.id);
+  const now = Date.now();
+  const cooldownUntil = requestCooldowns.get(id) || 0;
+  if (cooldownUntil > now) return { ok: false, wait: Math.ceil((cooldownUntil - now) / 1000), reason: 'cooldown' };
+  const recent = (requestWindows.get(id) || []).filter(ts => now - ts < REQUEST_WINDOW_MS);
+  const last = recent.at(-1) || 0;
+  if (last && now - last < MIN_REQUEST_GAP_MS) return { ok: false, wait: Math.ceil((MIN_REQUEST_GAP_MS - (now - last)) / 1000), reason: 'gap' };
+  if (recent.length >= REQUEST_LIMIT) {
+    requestCooldowns.set(id, now + REQUEST_COOLDOWN_MS);
+    requestWindows.set(id, []);
+    return { ok: false, wait: 60, reason: 'limit' };
+  }
+  recent.push(now);
+  requestWindows.set(id, recent);
+  return { ok: true };
+}
+const escapeHtml = value => String(value || '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+function prettyMediaCaption(title, platformName, size, qualityValue, fallback) {
+  const name = escapeHtml(title || fallback || 'Media');
+  const source = platformName.includes('YouTube') ? 'YouTube' : platformName === 'Instagram' ? 'Instagram' : 'SoundCloud';
+  const kind = platformName.includes('Audio') || platformName === 'SoundCloud' ? '🎵 فایل صوتی' : '🎬 ویدیوی آماده پخش';
+  const rows = [`<b>${kind}</b>`, '', `📌 <b>عنوان:</b> ${name}`, `🌐 <b>منبع:</b> ${source}`];
+  if (qualityValue && platformName === 'YouTube Video') rows.push(`🎞 <b>کیفیت:</b> ${escapeHtml(qualityValue)}`);
+  rows.push(`📦 <b>حجم:</b> ${escapeHtml(size)}`, '', '✅ <b>دانلود و ارسال با موفقیت انجام شد</b>');
+  return rows.join('\n').slice(0, 1000);
+}
 const t = ctx => texts[getLang(ctx)];
 const menu = ctx => Markup.inlineKeyboard([
   [Markup.button.callback('▶️ YouTube','p_yt')],
@@ -152,18 +186,21 @@ bot.command('cancel', ctx => {
   const queuedIndex = jobQueue.findIndex(job => job.id === id);
   if (queuedIndex >= 0) { jobQueue.splice(queuedIndex, 1); queuedChats.delete(id); }
   pendingUrl.delete(ctx.chat.id); platform.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id);
-  return ctx.reply('Cancelled. / لغو شد.');
+  pendingChats.delete(id);
+  return ctx.reply('لغو شد. / Cancelled.');
 });
 bot.command('status', ctx => isAdmin(ctx) ? ctx.reply('MelodyFetch is online. / ربات فعال است.\\nTelegram API: ' + (process.env.TELEGRAM_API_ROOT || 'official') + '\\nMax file: ' + config.maxFileSizeMb + ' MB') : ctx.reply('Not authorized.'));
 let fileCacheWrite = Promise.resolve();
 async function saveUploadedFileRecord(chatId, sentMessage, filename, size, platformName) {
   const media = sentMessage.document || sentMessage.video || sentMessage.audio || sentMessage.photo?.at(-1);
   if (!media?.file_id) throw new Error('Telegram upload succeeded but file_id was not returned.');
+  const mediaType = sentMessage.video ? 'video' : sentMessage.audio ? 'audio' : sentMessage.photo ? 'photo' : 'document';
   const record = {
     id: crypto.randomBytes(4).toString('hex'),
     chatId: String(chatId),
     fileId: media.file_id,
     fileUniqueId: media.file_unique_id || null,
+    mediaType,
     filename: String(filename).slice(0, 180),
     size: Number(size) || 0,
     platform: platformName,
@@ -200,7 +237,10 @@ bot.action(/^file_([a-f0-9]{8})$/, async ctx => {
   if (!item) return ctx.reply('این فایل در آرشیو پیدا نشد. / File not found.');
   try {
     if (!item.fileId) return ctx.reply('این فایل قدیمی دیگر در دسترس نیست. / This legacy file is unavailable.');
-    await ctx.replyWithDocument(item.fileId, { caption: '📎 ' + item.filename });
+    if (item.mediaType === 'video') await ctx.replyWithVideo(item.fileId, { caption: '🎬 ' + item.filename, supports_streaming: true });
+    else if (item.mediaType === 'audio') await ctx.replyWithAudio(item.fileId, { caption: '🎵 ' + item.filename });
+    else if (item.mediaType === 'photo') await ctx.replyWithPhoto(item.fileId, { caption: '📸 ' + item.filename });
+    else await ctx.replyWithDocument(item.fileId, { caption: '📎 ' + item.filename });
   } catch (error) {
     console.error('Cached Telegram file resend failed:', error.message);
     return ctx.reply('ارسال مجدد فایل انجام نشد؛ ممکن است شناسه فایل دیگر معتبر نباشد. / Could not resend this file.');
@@ -390,16 +430,27 @@ bot.action(/^q_(240p|360p|480p|720p|1080p)$/, async ctx => {
   return processLink(ctx,pendingUrl.get(ctx.chat.id));
 });
 
-async function uploadAndRemember(ctx, file, caption, platformName) {
+async function uploadAndRemember(ctx, file, title, platformName, qualityValue) {
   const stat = await fs.stat(file);
   if (stat.size > config.maxFileSizeMb * 1024 * 1024) {
     throw new Error('حجم فایل از سقف تنظیم‌شده ' + config.maxFileSizeMb + ' مگابایت بیشتر است. / File exceeds configured upload size.');
   }
-  const sent = await ctx.replyWithDocument(
-    { source: file, filename: path.basename(file) },
-    { caption: caption ? String(caption).slice(0, 1000) : undefined }
-  );
-  await saveUploadedFileRecord(ctx.chat.id, sent, path.basename(file), stat.size, platformName);
+  const ext = path.extname(file).toLowerCase();
+  const safeBase = String(title || 'melodyfetch-media').normalize('NFKC').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90) || 'melodyfetch-media';
+  const filename = safeBase + ext;
+  const sizeText = (stat.size / (1024 * 1024)).toFixed(2) + ' MB';
+  const caption = prettyMediaCaption(title, platformName, sizeText, qualityValue, filename);
+  let sent;
+  if (platformName.includes('Audio') || platformName === 'SoundCloud') {
+    sent = await ctx.replyWithAudio({ source: file, filename }, { caption, parse_mode: 'HTML', title: String(title || safeBase).slice(0, 64) });
+  } else if (['.mp4','.m4v','.mov','.webm'].includes(ext)) {
+    sent = await ctx.replyWithVideo({ source: file, filename }, { caption, parse_mode: 'HTML', supports_streaming: true });
+  } else if (['.jpg','.jpeg','.png','.webp'].includes(ext)) {
+    sent = await ctx.replyWithPhoto({ source: file, filename }, { caption, parse_mode: 'HTML' });
+  } else {
+    sent = await ctx.replyWithDocument({ source: file, filename }, { caption, parse_mode: 'HTML' });
+  }
+  await saveUploadedFileRecord(ctx.chat.id, sent, filename, stat.size, platformName);
   return sent;
 }
 
@@ -425,7 +476,7 @@ function startNextQueuedJob() {
   }
 }
 async function scheduleDownloadJob(ctx, id, run) {
-  if (busy.has(id) || queuedChats.has(id)) return ctx.reply(t(ctx).busy);
+  if (busy.has(id) || queuedChats.has(id) || pendingChats.has(id)) return ctx.reply(t(ctx).busy);
   const job = { ctx, id, run };
   if (activeDownloadJobs < maxConcurrentJobs) return runScheduledJob(job);
   if (jobQueue.length >= maxQueuedJobs) {
@@ -469,13 +520,16 @@ async function processLink(ctx,url) {
     finally { busy.delete(id); }
   }
   if (isYt && !audioChoice.has(ctx.chat.id)) {
+    pendingChats.add(id);
     pendingUrl.set(ctx.chat.id,safe); quality.delete(ctx.chat.id);
     return ctx.reply(t(ctx).audio,Markup.inlineKeyboard([[Markup.button.callback(t(ctx).audioYes,'a_video')],[Markup.button.callback(t(ctx).audioNo,'a_audio')]]));
   }
   if (isYt && audioChoice.get(ctx.chat.id) === false && !quality.has(ctx.chat.id)) {
+    pendingChats.add(id);
     pendingUrl.set(ctx.chat.id,safe);
     return ctx.reply(t(ctx).quality,Markup.inlineKeyboard([['240p','360p'],['480p','720p'],['1080p']].map(row => row.map(q => Markup.button.callback('🎞 '+q,'q_'+q)))));
   }
+  pendingChats.delete(id);
   return scheduleDownloadJob(ctx, id, async () => {
   let result;
   try {
@@ -490,21 +544,26 @@ async function processLink(ctx,url) {
     const mediaFiles = Array.isArray(result.files) ? result.files : [result.file];
     const platformName = isYt ? (audioChoice.get(ctx.chat.id) === true ? 'YouTube Audio' : 'YouTube Video') : (isIg ? 'Instagram' : 'SoundCloud');
     for (let i = 0; i < mediaFiles.length; i++) {
-      const caption = i === 0 ? (result.caption || t(ctx).done) : (platformName + ' | ' + (i + 1) + '/' + mediaFiles.length);
-      const stat = await fs.stat(mediaFiles[i]);
-      await uploadAndRemember(ctx, mediaFiles[i], caption, platformName);
+      const itemTitle = i === 0 ? (result.title || 'Media') : ((result.title || platformName) + ' (' + (i + 1) + '/' + mediaFiles.length + ')');
+      await uploadAndRemember(ctx, mediaFiles[i], itemTitle, platformName, quality.get(ctx.chat.id));
     }
     await ctx.reply('✅ آماده‌سازی و تحویل فایل‌ها انجام شد. برای دیدن فایل‌های قبلی از /myfiles استفاده کن.');
   } catch (e) { await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
   finally {
     if (result) await result.cleanup().catch(() => {});
-    pendingUrl.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id);
+    pendingUrl.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id); pendingChats.delete(id);
   }
   });
 }
 bot.on('text', async ctx => {
   const value = ctx.message.text.trim();
   if (value.startsWith('/')) return;
+  const id = String(ctx.chat.id);
+  if (busy.has(id) || queuedChats.has(id) || pendingChats.has(id) || pendingUrl.has(ctx.chat.id)) {
+    return ctx.reply('⏳ درخواست قبلی‌ات هنوز در حال انجام یا انتخاب کیفیت است. لطفاً صبر کن تا فایل قبلی تحویل داده شود؛ بعد لینک بعدی را بفرست.\n\nبرای لغو درخواست در صف: /cancel');
+  }
+  const gate = requestGate(ctx);
+  if (!gate.ok) return ctx.reply(`🛡️ برای جلوگیری از فشار روی ربات، ارسال لینک محدود شده است. لطفاً ${gate.wait} ثانیه دیگر دوباره تلاش کن.`);
   const selected = platform.get(ctx.chat.id);
   if (!selected) return ctx.reply(t(ctx).welcome,menu(ctx));
   try {
