@@ -195,7 +195,7 @@ bot.command('cancel', ctx => {
   pendingChats.delete(id);
   return ctx.reply('لغو شد. / Cancelled.');
 });
-bot.command('status', ctx => isAdmin(ctx) ? ctx.reply('MelodyFetch is online. / ربات فعال است.\\nTelegram API: ' + (process.env.TELEGRAM_API_ROOT || 'official') + '\\nMax file: ' + config.maxFileSizeMb + ' MB') : ctx.reply('Not authorized.'));
+bot.command('status', ctx => isAdmin(ctx) ? ctx.reply('MelodyFetch is online. / ربات فعال است.\nTelegram API: ' + (process.env.TELEGRAM_API_ROOT || 'official') + '\nMax file: ' + config.maxFileSizeMb + ' MB') : ctx.reply('Not authorized.'));
 let fileCacheWrite = Promise.resolve();
 async function saveUploadedFileRecord(chatId, sentMessage, filename, size, platformName) {
   const media = sentMessage.document || sentMessage.video || sentMessage.audio || sentMessage.photo?.at(-1);
@@ -219,7 +219,7 @@ async function saveUploadedFileRecord(chatId, sentMessage, filename, size, platf
     cache.push(record);
     cache = cache.slice(-2000);
     const temp = fileCachePath + '.' + record.id + '.tmp';
-    await fs.writeFile(temp, JSON.stringify(cache, null, 2) + '\\n', { mode: 0o600 });
+    await fs.writeFile(temp, JSON.stringify(cache, null, 2) + '\n', { mode: 0o600 });
     await fs.chmod(temp, 0o600);
     await fs.rename(temp, fileCachePath);
   });
@@ -265,31 +265,31 @@ function adminKeyboard() {
     [Markup.button.callback('👥 آمار کاربران / Users','adm_users'), Markup.button.callback('🔌 API Providers','adm_providers')]
   ]);
 }
-bot.action('adm_users', async ctx => { if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; } await ctx.answerCbQuery(); const s = await analytics.summary(); return ctx.reply('👥 آمار کاربران\\nکاربران: ' + s.users + '\\nلینک‌ها: ' + s.links + '\\nدانلودهای موفق: ' + s.success + '\\nناموفق: ' + s.failed + '\\nYouTube: ' + s.platforms.youtube + '\\nSoundCloud: ' + s.platforms.soundcloud + '\\nInstagram: ' + s.platforms.instagram + '\\n\\nگزارش کامل: /report'); });
-bot.action('adm_providers', async ctx => { if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; } await ctx.answerCbQuery(); const list = providerStore.list(); return ctx.reply('🔌 Providerها\\n' + (list.map(p => p.id + ' | ' + p.platform + ' | ' + (p.enabled ? 'فعال' : 'غیرفعال') + ' | ' + (p.adapter === 'pending' ? 'نیازمند Adapter' : 'آماده')).join('\\n') || 'Provider سفارشی ثبت نشده است.') + '\\nبرای افزودن: /provider_add'); });
+bot.action('adm_users', async ctx => { if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; } await ctx.answerCbQuery(); const s = await analytics.summary(); return ctx.reply('👥 آمار کاربران\nکاربران: ' + s.users + '\nلینک‌ها: ' + s.links + '\nدانلودهای موفق: ' + s.success + '\nناموفق: ' + s.failed + '\nYouTube: ' + s.platforms.youtube + '\nSoundCloud: ' + s.platforms.soundcloud + '\nInstagram: ' + s.platforms.instagram + '\n\nگزارش کامل: /report'); });
+bot.action('adm_providers', async ctx => { if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; } await ctx.answerCbQuery(); const list = providerStore.list(); return ctx.reply('🔌 Providerها\n' + (list.map(p => p.id + ' | ' + p.platform + ' | ' + (p.enabled ? 'فعال' : 'غیرفعال') + ' | ' + (p.adapter === 'pending' ? 'نیازمند Adapter' : 'آماده')).join('\n') || 'Provider سفارشی ثبت نشده است.') + '\nبرای افزودن: /provider_add'); });
 bot.command('users', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
   const s = await analytics.summary();
-  return ctx.reply('👥 آمار کاربران MelodyFetch\\n\\n' +
-    '👤 کاربران ثبت‌شده: ' + s.users + '\\n' +
-    '🔗 لینک‌های دریافت‌شده: ' + s.links + '\\n' +
-    '✅ دانلودهای موفق: ' + s.success + '\\n' +
-    '❌ دانلودهای ناموفق: ' + s.failed + '\\n\\n' +
-    '▶️ YouTube: ' + s.platforms.youtube + '\\n' +
-    '☁️ SoundCloud: ' + s.platforms.soundcloud + '\\n' +
-    '📸 Instagram: ' + s.platforms.instagram + '\\n\\n' +
-    'برای جزئیات: /user <telegram_id>\\nبرای فایل کامل: /report');
+  return ctx.reply('👥 آمار کاربران MelodyFetch\n\n' +
+    '👤 کاربران ثبت‌شده: ' + s.users + '\n' +
+    '🔗 لینک‌های دریافت‌شده: ' + s.links + '\n' +
+    '✅ دانلودهای موفق: ' + s.success + '\n' +
+    '❌ دانلودهای ناموفق: ' + s.failed + '\n\n' +
+    '▶️ YouTube: ' + s.platforms.youtube + '\n' +
+    '☁️ SoundCloud: ' + s.platforms.soundcloud + '\n' +
+    '📸 Instagram: ' + s.platforms.instagram + '\n\n' +
+    'برای جزئیات: /user <telegram_id>\nبرای فایل کامل: /report');
 });
 bot.command('user', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
-  const id = (ctx.message.text.split(/\\s+/)[1] || '').trim();
-  if (!/^\\d{4,20}$/.test(id)) return ctx.reply('فرمت: /user <telegram_id>');
+  const id = (ctx.message.text.split(/\s+/)[1] || '').trim();
+  if (!/^\d{4,20}$/.test(id)) return ctx.reply('فرمت: /user <telegram_id>');
   const u = await analytics.user(id);
   if (!u) return ctx.reply('کاربری با این شناسه در آمار پیدا نشد.');
   return ctx.reply(['👤 کاربر: ' + u.id, 'نام: ' + [u.firstName,u.lastName].filter(Boolean).join(' '),
     'Username: ' + (u.username ? '@'+u.username : '-'), 'عضویت: ' + u.firstSeenAt, 'آخرین فعالیت: ' + u.lastSeenAt,
     'کل لینک‌ها: ' + u.totalLinks, 'دانلود موفق: ' + u.downloadsSucceeded, 'ناموفق: ' + u.downloadsFailed,
-    'YouTube: ' + (u.platforms?.youtube||0), 'SoundCloud: ' + (u.platforms?.soundcloud||0), 'Instagram: ' + (u.platforms?.instagram||0)].join('\\n'));
+    'YouTube: ' + (u.platforms?.youtube||0), 'SoundCloud: ' + (u.platforms?.soundcloud||0), 'Instagram: ' + (u.platforms?.instagram||0)].join('\n'));
 });
 bot.command('report', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
@@ -300,14 +300,14 @@ bot.command('report', async ctx => {
 bot.command('providers', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
   const list = providerStore.list();
-  const lines = list.map(p => '• ' + p.id + ' | ' + p.platform + ' | ' + p.name + ' | ' + (p.enabled ? 'فعال' : 'غیرفعال') + ' | ' + (p.adapter === 'pending' ? 'نیازمند Adapter' : 'آماده')).join('\\n');
-  return ctx.reply('🔌 Providerهای ثبت‌شده\\n\\n' + (lines || 'هنوز Provider سفارشی ثبت نشده است.') +
-    '\\n\\nبرای افزودن: /provider_add <youtube|soundcloud|instagram> <id> <name> <https_endpoint>\\nکلید API را بعد از درخواست، فقط در همین چت خصوصی ارسال کن.');
+  const lines = list.map(p => '• ' + p.id + ' | ' + p.platform + ' | ' + p.name + ' | ' + (p.enabled ? 'فعال' : 'غیرفعال') + ' | ' + (p.adapter === 'pending' ? 'نیازمند Adapter' : 'آماده')).join('\n');
+  return ctx.reply('🔌 Providerهای ثبت‌شده\n\n' + (lines || 'هنوز Provider سفارشی ثبت نشده است.') +
+    '\n\nبرای افزودن: /provider_add <youtube|soundcloud|instagram> <id> <name> <https_endpoint>\nکلید API را بعد از درخواست، فقط در همین چت خصوصی ارسال کن.');
 });
 bot.command('provider_add', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
   if (ctx.chat.type !== 'private') return ctx.reply('برای امنیت، ثبت API فقط در چت خصوصی مدیر انجام می‌شود.');
-  const parts = ctx.message.text.trim().split(/\\s+/);
+  const parts = ctx.message.text.trim().split(/\s+/);
   if (parts.length < 5) return ctx.reply('فرمت: /provider_add <youtube|soundcloud|instagram> <id> <name> <https_endpoint>');
   const [, platform, id, name, endpoint] = parts;
   try {
@@ -324,7 +324,7 @@ bot.command('cancel_provider', ctx => {
 });
 bot.command('provider_enable', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
-  const id = (ctx.message.text.split(/\\s+/)[1] || '').trim();
+  const id = (ctx.message.text.split(/\s+/)[1] || '').trim();
   try { await providerStore.setEnabled(id, true); return ctx.reply('Provider فعال شد.'); }
   catch (e) { return ctx.reply('فعال‌سازی انجام نشد: ' + e.message); }
 });
@@ -634,7 +634,7 @@ bot.on('text', async ctx => {
     await ctx.deleteMessage().catch(() => {});
     try {
       await providerStore.add({ ...pendingProvider, apiKey: value });
-      return ctx.reply('✅ Provider ثبت شد و کلید API به‌صورت رمزنگاری‌شده ذخیره شد.\\n⚠️ این Provider فعلاً در حالت ثبت‌شده/غیرفعال است؛ برای استفاده واقعی باید Adapter مخصوص API نوشته و تست شود. کلید را دوباره ارسال نکن.');
+      return ctx.reply('✅ Provider ثبت شد و کلید API به‌صورت رمزنگاری‌شده ذخیره شد.\n⚠️ این Provider فعلاً در حالت ثبت‌شده/غیرفعال است؛ برای استفاده واقعی باید Adapter مخصوص API نوشته و تست شود. کلید را دوباره ارسال نکن.');
     } catch (e) { return ctx.reply('ثبت Provider انجام نشد: ' + e.message); }
   }
   if (value.startsWith('/')) return;
