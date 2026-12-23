@@ -15,12 +15,15 @@ test('Local Telegram Bot API is configured with private localhost binding and cr
   assert.match(setup, /TELEGRAM_API_ROOT=http:\/\/127\.0\.0\.1:8081/);
 });
 
-test('large media is sent as a complete Telegram document and file_id is retained', () => {
+test('large media is sent as playable Telegram video or audio and file_id is retained', () => {
   const app = read('src/index.js');
   assert.match(app, /apiRoot: process\.env\.TELEGRAM_API_ROOT \|\| 'http:\/\/127\.0\.0\.1:8081'/);
-  assert.match(app, /await uploadAndRemember\(ctx, mediaFiles\[i\], caption, platformName\)/);
+  assert.match(app, /await uploadAndRemember\(ctx, mediaFiles\[i\], itemTitle, platformName, quality\.get\(ctx\.chat\.id\)\)/);
+  assert.match(app, /replyWithVideo\(\{ source: file, filename \}, \{ caption, parse_mode: 'HTML', supports_streaming: true \}\)/);
+  assert.match(app, /replyWithAudio\(\{ source: file, filename \}/);
   assert.match(app, /saveUploadedFileRecord/);
-  assert.match(app, /await ctx\.replyWithDocument\(item\.fileId/);
+  assert.match(app, /await ctx\.replyWithVideo\(item\.fileId/);
+  assert.match(app, /await ctx\.replyWithAudio\(item\.fileId/);
   assert.doesNotMatch(app, /Cloudflare|R2|uploadLargeFileToCloud/);
 });
 
