@@ -562,8 +562,6 @@ bot.on('text', async ctx => {
   if (busy.has(id) || queuedChats.has(id) || pendingChats.has(id) || pendingUrl.has(ctx.chat.id)) {
     return ctx.reply('⏳ درخواست قبلی‌ات هنوز در حال انجام یا انتخاب کیفیت است. لطفاً صبر کن تا فایل قبلی تحویل داده شود؛ بعد لینک بعدی را بفرست.\n\nبرای لغو درخواست در صف: /cancel');
   }
-  const gate = requestGate(ctx);
-  if (!gate.ok) return ctx.reply(`🛡️ برای جلوگیری از فشار روی ربات، ارسال لینک محدود شده است. لطفاً ${gate.wait} ثانیه دیگر دوباره تلاش کن.`);
   const selected = platform.get(ctx.chat.id);
   if (!selected) return ctx.reply(t(ctx).welcome,menu(ctx));
   try {
@@ -573,6 +571,8 @@ bot.on('text', async ctx => {
     const isSc = ['soundcloud.com','m.soundcloud.com'].includes(host);
     const isIg = ['instagram.com','m.instagram.com'].includes(host);
     if ((selected === 'yt' && !isYt) || (selected === 'sc' && !isSc) || (selected === 'ig' && !isIg)) return ctx.reply(t(ctx).bad);
+    const gate = requestGate(ctx);
+    if (!gate.ok) return ctx.reply(`🛡️ برای جلوگیری از فشار روی ربات، ارسال لینک محدود شده است. لطفاً ${gate.wait} ثانیه دیگر دوباره تلاش کن.`);
     return processLink(ctx,safe);
   } catch { return ctx.reply(t(ctx).bad); }
 });
