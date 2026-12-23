@@ -456,3 +456,12 @@ User and activity data are stored under `data/` with restrictive file permission
 API keys are encrypted at rest using AES-256-GCM. The encryption key is generated locally in `data/provider-master.key` and protected with mode 0600. Back up this key securely with the encrypted provider registry; losing it makes stored provider secrets unrecoverable. Do not commit `data/` or share API keys in public chats. The bot attempts to delete the incoming API-key message after receipt, but Telegram may retain message data on its infrastructure.
 
 **Important:** registering a provider stores its metadata and encrypted key; it does not magically make an arbitrary API compatible. A small platform-specific adapter must map that provider's authentication, response format, media URL, and errors into MelodyFetch's existing download result contract before it can be enabled. The existing yt-dlp / Instagram engines remain the active defaults.
+
+
+## SoundCloud audio quality
+
+When a SoundCloud track URL is submitted, the bot offers MP3 output at **128 kbps** or **320 kbps**. The selected bitrate is produced with FFmpeg after retrieving the best audio stream available to the account/network. A 320 kbps output setting cannot restore detail that was absent from a lower-quality source stream; it changes the encoded output bitrate, not the original recording quality.
+
+## Built-in download engines and custom API providers
+
+The admin **API Providers** panel now separates the built-in engines currently used by the bot from optional custom API registrations. A count of zero under custom providers means no external API has been registered; it does not mean YouTube, SoundCloud, or Instagram download engines are inactive.
