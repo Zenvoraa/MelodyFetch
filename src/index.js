@@ -616,7 +616,64 @@ bot.on('text', async ctx => {
   } catch { return ctx.reply(t(ctx).bad); }
 });
 bot.catch(err => console.error('Telegram bot error:',err.message));
-Promise.all([loadSettings(), analytics.init(), providerStore.init()]).then(() => bot.launch().then(() => console.log('MelodyFetch is running.'))).catch(error => {
+const publicBotCommands = [
+  { command: 'start', description: 'شروع و نمایش منوی اصلی' },
+  { command: 'language', description: 'تغییر زبان ربات' },
+  { command: 'cancel', description: 'لغو درخواست یا دانلود' }
+];
+const adminBotCommands = [
+  ...publicBotCommands,
+  { command: 'admin', description: 'باز کردن پنل مدیریت' },
+  { command: 'status', description: 'وضعیت سرویس ربات' },
+  { command: 'users', description: 'آمار کاربران و دانلودها' },
+  { command: 'user', description: 'جزئیات یک کاربر با شناسه' },
+  { command: 'report', description: 'دریافت گزارش کامل TXT' },
+  { command: 'providers', description: 'وضعیت موتورهای دانلود و APIها' },
+  { command: 'provider_add', description: 'ثبت API Provider سفارشی' },
+  { command: 'provider_enable', description: 'فعال‌سازی Provider آماده' },
+  { command: 'cancel_provider', description: 'لغو ثبت API Provider' },
+  { command: 'forcejoin_on', description: 'فعال‌کردن عضویت اجباری' },
+  { command: 'forcejoin_off', description: 'غیرفعال‌کردن عضویت اجباری' },
+  { command: 'channels', description: 'نمایش کانال‌های عضویت اجباری' },
+  { command: 'addchannel', description: 'افزودن کانال عضویت اجباری' },
+  { command: 'removechannel', description: 'حذف کانال عضویت اجباری' },
+  { command: 'youtube_cookies', description: 'مدیریت کوکی YouTube' },
+  { command: 'instagram_cookies', description: 'مدیریت Session اینستاگرام' }
+];
+async function configureBotCommandMenu() {
+  await bot.telegram.setMyCommands(publicBotCommands, { scope: { type: 'all_private_chats' }, language_code: 'fa' });
+  await bot.telegram.setMyCommands([
+    { command: 'start', description: 'Start and show the main menu' },
+    { command: 'language', description: 'Change bot language' },
+    { command: 'cancel', description: 'Cancel the current request' }
+  ], { scope: { type: 'all_private_chats' }, language_code: 'en' });
+  for (const adminId of admins) {
+    await bot.telegram.setMyCommands(adminBotCommands, { scope: { type: 'chat', chat_id: Number(adminId) }, language_code: 'fa' });
+    await bot.telegram.setMyCommands([
+      { command: 'start', description: 'Start and show the main menu' },
+      { command: 'language', description: 'Change bot language' },
+      { command: 'cancel', description: 'Cancel the current request' },
+      { command: 'admin', description: 'Open admin panel' },
+      { command: 'status', description: 'Bot service status' },
+      { command: 'users', description: 'User and download statistics' },
+      { command: 'user', description: 'Show user details by Telegram ID' },
+      { command: 'report', description: 'Download full TXT report' },
+      { command: 'providers', description: 'Show download engines and API providers' },
+      { command: 'provider_add', description: 'Register a custom API provider' },
+      { command: 'provider_enable', description: 'Enable a ready provider adapter' },
+      { command: 'cancel_provider', description: 'Cancel provider registration' },
+      { command: 'forcejoin_on', description: 'Enable forced channel membership' },
+      { command: 'forcejoin_off', description: 'Disable forced channel membership' },
+      { command: 'channels', description: 'List required channels' },
+      { command: 'addchannel', description: 'Add a required channel' },
+      { command: 'removechannel', description: 'Remove a required channel' },
+      { command: 'youtube_cookies', description: 'Manage YouTube cookies' },
+      { command: 'instagram_cookies', description: 'Manage Instagram session' }
+    ], { scope: { type: 'chat', chat_id: Number(adminId) }, language_code: 'en' });
+  }
+  await bot.telegram.setChatMenuButton({ menu_button: { type: 'commands' } });
+}
+Promise.all([loadSettings(), analytics.init(), providerStore.init()]).then(() => configureBotCommandMenu().then(() => bot.launch()).then(() => console.log('MelodyFetch is running.'))).catch(error => {
   console.error('Could not initialize bot settings:',error); process.exit(1);
 });
 process.once('SIGINT',() => bot.stop('SIGINT'));
