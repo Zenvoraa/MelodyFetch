@@ -28,8 +28,7 @@ echo "============================================================"
 echo " MelodyFetch complete uninstaller"
 echo " - Removes the app, .env, cookies, downloads, Python venv"
 echo " - Removes the bot, PO Token provider and Local Telegram Bot API services"
-echo " - Attempts to purge only APT packages tracked as newly"
-echo "   installed by the MelodyFetch installer"
+echo " - Preserves system-level APT packages to protect other software"
 echo " - Removes project-scoped npm/Python caches and tracked APT archives"
 echo " - Does NOT run apt autoremove (to avoid removing unrelated apps)"
 echo "============================================================"
@@ -170,7 +169,7 @@ printf '  systemd unit: %s\n' "$([[ ! -e "/etc/systemd/system/$SERVICE.service" 
 printf '  Python venv / Node dependencies: %s\n' "$([[ ! -e "$APP_DIR/.venv" && ! -e "$APP_DIR/node_modules" ]] && echo "REMOVED with app directory" || echo "STILL EXISTS")"
 printf '  Node.js dependencies removed with project: %s\n' "${#NODE_DEPENDENCIES[@]}"
 printf '  Python packages removed with virtualenv: %s\n' "${#PYTHON_DEPENDENCIES[@]}"
-printf '  APT packages purged: 0 (system packages intentionally preserved)\\n'
+printf '  APT packages purged: 0 (system packages intentionally preserved)\n'
 
 if (("${#FAILED_STEPS[@]}" > 0)); then
   printf '  Failed steps: %s\n' "${#FAILED_STEPS[@]}"
