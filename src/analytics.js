@@ -1,6 +1,5 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const crypto = require('node:crypto');
 
 function createAnalytics(dataDir) {
   const usersFile = path.join(dataDir, 'users.json');
@@ -9,12 +8,14 @@ function createAnalytics(dataDir) {
   let users = {};
   async function init() {
     await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
-    try { users = JSON.parse(await fs.readFile(usersFile, 'utf8')); if (!users || typeof users !== 'object' || Array.isArray(users)) users = {}; }
-    catch (e) { if (e.code !== 'ENOENT') throw e; }
+    try {
+      users = JSON.parse(await fs.readFile(usersFile, 'utf8'));
+      if (!users || typeof users !== 'object' || Array.isArray(users)) users = {};
+    } catch (e) { if (e.code !== 'ENOENT') throw e; }
   }
   async function persistUsers() {
     const tmp = usersFile + '.tmp';
-    await fs.writeFile(tmp, JSON.stringify(users, null, 2) + '\n', { mode: 0o600 });
+    await fs.writeFile(tmp, JSON.stringify(users, null, 2) + String.fromCharCode(10), { mode: 0o600 });
     await fs.chmod(tmp, 0o600);
     await fs.rename(tmp, usersFile);
   }
@@ -31,7 +32,7 @@ function createAnalytics(dataDir) {
       old.lastSeenAt = now;
       if (type === 'link') {
         old.totalLinks++;
-        const p = ['youtube','soundcloud','instagram'].includes(details.platform) ? details.platform : null;
+        const p = ['youtube', 'soundcloud', 'instagram'].includes(details.platform) ? details.platform : null;
         if (p) old.platforms[p]++;
       }
       if (type === 'success') old.downloadsSucceeded++;
@@ -39,14 +40,14 @@ function createAnalytics(dataDir) {
       users[id] = old;
       await persistUsers();
       const event = { at: now, userId: id, type, platform: details.platform || null, status: details.status || null, title: details.title ? String(details.title).slice(0, 160) : null };
-      await fs.appendFile(eventsFile, JSON.stringify(event) + '\n', { mode: 0o600 });
+      await fs.appendFile(eventsFile, JSON.stringify(event) + String.fromCharCode(10), { mode: 0o600 });
       await fs.chmod(eventsFile, 0o600).catch(() => {});
       try {
         const stat = await fs.stat(eventsFile);
         if (stat.size > 5 * 1024 * 1024) {
-          const recent = (await fs.readFile(eventsFile, 'utf8')).split('\\n').filter(Boolean).slice(-5000);
+          const recent = (await fs.readFile(eventsFile, 'utf8')).split(String.fromCharCode(10)).filter(Boolean).slice(-5000);
           const tmp = eventsFile + '.tmp';
-          await fs.writeFile(tmp, recent.join('\\n') + '\\n', { mode: 0o600 });
+          await fs.writeFile(tmp, recent.join(String.fromCharCode(10)) + String.fromCharCode(10), { mode: 0o600 });
           await fs.chmod(tmp, 0o600);
           await fs.rename(tmp, eventsFile);
         }
@@ -56,30 +57,52 @@ function createAnalytics(dataDir) {
   async function summary() {
     await writeChain;
     const all = Object.values(users);
-    return { users: all.length, links: all.reduce((n,u)=>n+(u.totalLinks||0),0), success: all.reduce((n,u)=>n+(u.downloadsSucceeded||0),0), failed: all.reduce((n,u)=>n+(u.downloadsFailed||0),0), platforms: ['youtube','soundcloud','instagram'].reduce((o,p)=>(o[p]=all.reduce((n,u)=>n+(u.platforms?.[p]||0),0),o),{}) };
+    const platforms = ['youtube', 'soundcloud', 'instagram'].reduce((o, p) => {
+      o[p] = all.reduce((n, u) => n + (u.platforms?.[p] || 0), 0);
+      return o;
+    }, {});
+    return {
+      users: all.length,
+      links: all.reduce((n, u) => n + (u.totalLinks || 0), 0),
+      success: all.reduce((n, u) => n + (u.downloadsSucceeded || 0), 0),
+      failed: all.reduce((n, u) => n + (u.downloadsFailed || 0), 0),
+      platforms
+    };
   }
-  async function listUsers() { await writeChain; return Object.values(users).sort((a,b)=>String(b.lastSeenAt).localeCompare(String(a.lastSeenAt))); }
+  async function listUsers() {
+    await writeChain;
+    return Object.values(users).sort((a, b) => String(b.lastSeenAt).localeCompare(String(a.lastSeenAt)));
+  }
   async function user(id) { await writeChain; return users[String(id)] || null; }
   async function exportText() {
     await writeChain;
-    const rows = Object.values(users).sort((a,b)=>String(a.firstSeenAt).localeCompare(String(b.firstSeenAt)));
+    const rows = Object.values(users).sort((a, b) => String(a.firstSeenAt).localeCompare(String(b.firstSeenAt)));
     const lines = ['MelodyFetch - User & Activity Report', 'Generated: ' + new Date().toISOString(), 'Users: ' + rows.length, ''];
     for (const u of rows) lines.push([
-      'Telegram ID: ' + u.id, 'Name: ' + [u.firstName,u.lastName].filter(Boolean).join(' '),
-      'Username: ' + (u.username ? '@'+u.username : '-'), 'Joined: ' + u.firstSeenAt,
-      'Last active: ' + u.lastSeenAt, 'Links: ' + u.totalLinks,
-      'Successful downloads: ' + u.downloadsSucceeded, 'Failed downloads: ' + u.downloadsFailed,
-      'YouTube: ' + (u.platforms?.youtube||0), 'SoundCloud: ' + (u.platforms?.soundcloud||0),
-      'Instagram: ' + (u.platforms?.instagram||0), '---'
-    ].join('\n'));
+      'Telegram ID: ' + u.id,
+      'Name: ' + [u.firstName, u.lastName].filter(Boolean).join(' '),
+      'Username: ' + (u.username ? '@' + u.username : '-'),
+      'First interaction: ' + u.firstSeenAt,
+      'Last active: ' + u.lastSeenAt,
+      'Links: ' + u.totalLinks,
+      'Successful downloads: ' + u.downloadsSucceeded,
+      'Failed downloads: ' + u.downloadsFailed,
+      'YouTube: ' + (u.platforms?.youtube || 0),
+      'SoundCloud: ' + (u.platforms?.soundcloud || 0),
+      'Instagram: ' + (u.platforms?.instagram || 0),
+      '---'
+    ].join(String.fromCharCode(10)));
     lines.push('', 'Recent activity (latest 500 events):');
     try {
       const content = await fs.readFile(eventsFile, 'utf8');
-      for (const line of content.split('\n').filter(Boolean).slice(-500)) {
-        try { const e=JSON.parse(line); lines.push([e.at,e.userId,e.type,e.platform||'-',e.status||'-',e.title||'-'].join(' | ')); } catch {}
+      for (const line of content.split(String.fromCharCode(10)).filter(Boolean).slice(-500)) {
+        try {
+          const e = JSON.parse(line);
+          lines.push([e.at, e.userId, e.type, e.platform || '-', e.status || '-', e.title || '-'].join(' | '));
+        } catch {}
       }
     } catch {}
-    return lines.join('\n') + '\n';
+    return lines.join(String.fromCharCode(10)) + String.fromCharCode(10);
   }
   return { init, record, summary, listUsers, user, exportText };
 }
