@@ -558,6 +558,8 @@ async function processLink(ctx,url) {
 bot.on('text', async ctx => {
   const value = ctx.message.text.trim();
   if (value.startsWith('/')) return;
+  const urlMatch = value.match(/https?:\/\/[^\s<>]+/i);
+  const submittedUrl = urlMatch ? urlMatch[0].replace(/[),.!?]+$/, '') : value;
   const id = String(ctx.chat.id);
   if (busy.has(id) || queuedChats.has(id) || pendingChats.has(id) || pendingUrl.has(ctx.chat.id)) {
     return ctx.reply(getLang(ctx) === 'fa' ? '⏳ درخواست قبلی‌ات هنوز در حال انجام یا انتخاب کیفیت است. لطفاً صبر کن تا فایل قبلی تحویل داده شود؛ بعد لینک بعدی را بفرست.\n\nبرای لغو درخواست در صف: /cancel' : '⏳ Your previous request is still processing or waiting for quality selection. Please wait until it is delivered before sending another link.\n\nTo cancel a queued request: /cancel');
@@ -565,10 +567,10 @@ bot.on('text', async ctx => {
   const selected = platform.get(ctx.chat.id);
   if (!selected) return ctx.reply(t(ctx).welcome,menu(ctx));
   try {
-    const safe = assertSupportedUrl(value);
+    const safe = assertSupportedUrl(submittedUrl);
     const host = new URL(safe).hostname.replace(/^www\./,'');
     const isYt = ['youtube.com','m.youtube.com','youtu.be','music.youtube.com'].includes(host);
-    const isSc = ['soundcloud.com','m.soundcloud.com'].includes(host);
+    const isSc = ['soundcloud.com','m.soundcloud.com','on.soundcloud.com'].includes(host);
     const isIg = ['instagram.com','m.instagram.com'].includes(host);
     if ((selected === 'yt' && !isYt) || (selected === 'sc' && !isSc) || (selected === 'ig' && !isIg)) return ctx.reply(t(ctx).bad);
     const gate = requestGate(ctx);
