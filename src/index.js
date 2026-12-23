@@ -257,17 +257,51 @@ bot.command('removeadmin', async ctx => {
 bot.command('youtube_cookies', ctx => !isAdmin(ctx) ? ctx.reply('Not authorized.') : showYoutubeCookiePanel(ctx));
 bot.command('instagram_cookies', ctx => !isAdmin(ctx) ? ctx.reply('Not authorized.') : showInstagramCookiePanel(ctx));
 
-function adminKeyboard() {
-  return Markup.inlineKeyboard([
+function adminKeyboard(owner = false) {
+  const rows = [
     [Markup.button.callback('🔛 Enable force join','adm_fj_on')],
     [Markup.button.callback('🔕 Disable force join','adm_fj_off')],
     [Markup.button.callback('📋 List channels','adm_fj_list')],
     [Markup.button.callback('🍪 مدیریت کوکی YouTube','adm_yc')],
     [Markup.button.callback('📸 مدیریت Session اینستاگرام','adm_ic')],
     [Markup.button.callback('👥 آمار کاربران / Users','adm_users'), Markup.button.callback('🔌 API Providers','adm_providers')]
-  ]);
+  ];
+  if (owner) rows.push([Markup.button.callback('🧹 ریست گزارش‌ها / Reset reports','adm_reset_reports')]);
+  return Markup.inlineKeyboard(rows);
 }
 bot.action('adm_users', async ctx => { if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; } await ctx.answerCbQuery(); const s = await analytics.summary(); return ctx.reply('👥 آمار کاربران\nکاربران: ' + s.users + '\nلینک‌ها: ' + s.links + '\nدانلودهای موفق: ' + s.success + '\nناموفق: ' + s.failed + '\nYouTube: ' + s.platforms.youtube + '\nSoundCloud: ' + s.platforms.soundcloud + '\nInstagram: ' + s.platforms.instagram + '\n\nگزارش کامل: /report'); });
+bot.action('adm_reset_reports', async ctx => {
+  if (!isOwner(ctx)) { await ctx.answerCbQuery('فقط مالک اصلی مجاز است.', { show_alert: true }); return; }
+  await ctx.answerCbQuery();
+  return ctx.reply(
+    '⚠️ مطمئنی؟ این کار آمار و تاریخچه گزارش‌ها را برای همیشه پاک می‌کند؛ تنظیمات ربات پاک نمی‌شوند.',
+    Markup.inlineKeyboard([
+      [Markup.button.callback('✅ تأیید ریست','adm_reset_confirm')],
+      [Markup.button.callback('❌ انصراف','adm_reset_cancel')]
+    ])
+  );
+});
+bot.action('adm_reset_confirm', async ctx => {
+  if (!isOwner(ctx)) { await ctx.answerCbQuery('فقط مالک اصلی مجاز است.', { show_alert: true }); return; }
+  await ctx.answerCbQuery('در حال ریست گزارش‌ها…');
+  try {
+    const previous = await analytics.reset();
+    return ctx.reply(
+      '✅ گزارش‌ها با موفقیت از صفر شروع شدند.\n\nاطلاعات قبلی پاک شد:\n👤 کاربران: ' + previous.users +
+      '\n🔗 لینک‌ها: ' + previous.links + '\n✅ دانلود موفق: ' + previous.success +
+      '\n❌ دانلود ناموفق: ' + previous.failed + '\n🧾 رویدادها: ' + previous.events +
+      '\n\nاز این لحظه فعالیت‌های جدید دوباره ثبت می‌شوند.'
+    );
+  } catch (error) {
+    console.error('Analytics reset failed:', error.message);
+    return ctx.reply('❌ ریست گزارش‌ها انجام نشد: ' + error.message.slice(0, 300));
+  }
+});
+bot.action('adm_reset_cancel', async ctx => {
+  if (!isOwner(ctx)) { await ctx.answerCbQuery('فقط مالک اصلی مجاز است.', { show_alert: true }); return; }
+  await ctx.answerCbQuery('لغو شد.');
+  return ctx.reply('عملیات ریست گزارش‌ها لغو شد؛ اطلاعات قبلی حفظ شدند.');
+});
 function providerStatusText() {
   const builtins = [
     '▶️ YouTube — فعال: yt-dlp + افزونه محلی PO Token',
@@ -309,6 +343,16 @@ bot.command('report', async ctx => {
   const filename = 'yis-downloader-report-' + new Date().toISOString().slice(0,10) + '.txt';
   return ctx.replyWithDocument({ source: Buffer.from(report, 'utf8'), filename }, { caption: '📄 گزارش کاربران و تاریخچه فعالیت YIS Downloader' });
 });
+bot.command('reset_reports', async ctx => {
+  if (!isOwner(ctx)) return ctx.reply('⛔ فقط مالک اصلی ربات اجازه ریست گزارش‌ها را دارد.');
+  return ctx.reply(
+    '⚠️ ریست گزارش‌ها\n\nبا تأیید، فهرست کاربران آماری و تمام تاریخچه لینک‌ها و دانلودهای قبلی پاک می‌شود. از این لحظه گزارش‌گیری از صفر شروع خواهد شد.\n\nتنظیمات ربات، ادمین‌ها، کوکی‌ها و Providerها دست‌نخورده می‌مانند.',
+    Markup.inlineKeyboard([
+      [Markup.button.callback('🧹 بله، گزارش‌ها را ریست کن','adm_reset_confirm')],
+      [Markup.button.callback('لغو','adm_reset_cancel')]
+    ])
+  );
+});
 bot.command('providers', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
   return ctx.reply(providerStatusText() + '\n\nفرمت ثبت API سفارشی:\n/provider_add <youtube|soundcloud|instagram> <id> <name> <https_endpoint>\nکلید API را بعد از درخواست، فقط در همین چت خصوصی ارسال کن.');
@@ -341,7 +385,7 @@ bot.command('admin', ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
   return ctx.reply('Admin panel / پنل مدیریت\nForce join: ' + (settings.forceJoinEnabled ? 'ENABLED' : 'DISABLED') +
     '\nChannels: ' + settings.channels.length +
-    '\n\nCommands:\n/admins\n/addadmin <telegram_id> (owner only)\n/removeadmin <telegram_id> (owner only)\n/addchannel @channelusername\n/removechannel @channelusername\n/channels\n/forcejoin_on\n/forcejoin_off', adminKeyboard());
+    '\n\nCommands:\n/admins\n/addadmin <telegram_id> (owner only)\n/removeadmin <telegram_id> (owner only)\n/addchannel @channelusername\n/removechannel @channelusername\n/channels\n/forcejoin_on\n/forcejoin_off', adminKeyboard(isOwner(ctx)));
 });
 bot.command('forcejoin_on', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
@@ -736,8 +780,8 @@ async function configureBotCommandMenu() {
     { command: 'cancel', description: 'Cancel the current request' }
   ], { scope: { type: 'all_private_chats' }, language_code: 'en' });
   for (const adminId of adminAccess.list()) {
-    const ownerCommandsFa = [{ command: 'admins', description: 'فهرست ادمین‌ها' }, { command: 'addadmin', description: 'افزودن ادمین (مالک اصلی)' }, { command: 'removeadmin', description: 'حذف ادمین (مالک اصلی)' }];
-    const ownerCommandsEn = [{ command: 'admins', description: 'List bot admins' }, { command: 'addadmin', description: 'Add an admin (owner only)' }, { command: 'removeadmin', description: 'Remove an admin (owner only)' }];
+    const ownerCommandsFa = [{ command: 'admins', description: 'فهرست ادمین‌ها' }, { command: 'addadmin', description: 'افزودن ادمین (مالک اصلی)' }, { command: 'removeadmin', description: 'حذف ادمین (مالک اصلی)' }, { command: 'reset_reports', description: 'ریست کامل آمار و گزارش‌ها' }];
+    const ownerCommandsEn = [{ command: 'admins', description: 'List bot admins' }, { command: 'addadmin', description: 'Add an admin (owner only)' }, { command: 'removeadmin', description: 'Remove an admin (owner only)' }, { command: 'reset_reports', description: 'Reset all analytics and reports (owner only)' }];
     const commandsFa = adminAccess.isOwner(adminId) ? [...adminBotCommands, ...ownerCommandsFa] : adminBotCommands;
     const commandsEn = [
       { command: 'start', description: 'Start and show the main menu' },
