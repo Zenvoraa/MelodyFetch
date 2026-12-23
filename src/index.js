@@ -647,9 +647,9 @@ async function processLink(ctx,url) {
     for (let i = 0; i < mediaFiles.length; i++) {
       const itemTitle = i === 0 ? (result.title || 'Media') : ((result.title || platformName) + ' (' + (i + 1) + '/' + mediaFiles.length + ')');
       await uploadMedia(ctx, mediaFiles[i], itemTitle, platformName, quality.get(ctx.chat.id));
-      await analytics.record(ctx, 'success', { platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud', title: itemTitle });
+      await analytics.record(ctx, 'success', { platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud', url: safe, title: itemTitle, quality: isYt ? (audioChoice.get(ctx.chat.id) === true ? 'audio' : quality.get(ctx.chat.id) || '720p') : isSc ? (soundCloudQuality.get(ctx.chat.id) || 320) + ' kbps' : null });
     }
-  } catch (e) { await analytics.record(ctx, 'failure', { platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud' }).catch(() => {}); await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
+  } catch (e) { await analytics.record(ctx, 'failure', { platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud', url: safe, status: 'failed' }).catch(() => {}); await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
   finally {
     if (result) await result.cleanup().catch(() => {});
     pendingUrl.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id); soundCloudQuality.delete(ctx.chat.id); pendingChats.delete(id);
@@ -690,7 +690,7 @@ bot.on('text', async ctx => {
     const isSc = ['soundcloud.com','m.soundcloud.com','on.soundcloud.com'].includes(host);
     const isIg = ['instagram.com','m.instagram.com'].includes(host);
     const platformKey = isYt ? 'youtube' : isSc ? 'soundcloud' : 'instagram';
-    await analytics.record(ctx, 'link', { platform: platformKey });
+    await analytics.record(ctx, 'link', { platform: platformKey, url: safe, status: 'submitted' });
     const gate = requestGate(ctx);
     if (!gate.ok) return ctx.reply(getLang(ctx) === 'fa' ? `🛡️ برای جلوگیری از فشار روی ربات، ارسال لینک محدود شده است. لطفاً ${gate.wait} ثانیه دیگر دوباره تلاش کن.` : `🛡️ To protect the bot from overload, link requests are rate-limited. Please try again in ${gate.wait} seconds.`);
     return processLink(ctx,safe);
