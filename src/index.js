@@ -562,10 +562,8 @@ async function processLink(ctx,url) {
   return scheduleDownloadJob(ctx, id, async () => {
   let result;
   try {
-    await ctx.reply(t(ctx).working);
     const downloadConfig = isYt ? { ...config, youtubeUseCookies: settings.youtubeCookiesEnabled && await hasYoutubeCookies() } : config;
     if (isYt && audioChoice.get(ctx.chat.id) === true) {
-      await ctx.reply(t(ctx).audioDone);
       result = await downloadYouTubeAudio(safe,downloadConfig);
     } else {
       result = isYt ? await downloadYouTube(safe,quality.get(ctx.chat.id) || '720p',downloadConfig) : (isIg ? await downloadInstagram(safe,downloadConfig) : await downloadSoundCloud(safe,downloadConfig,soundCloudQuality.get(ctx.chat.id) || 320));
