@@ -41,3 +41,39 @@ test('report includes exact submitted URL, downloaded title, platform and per-us
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('reset clears previous users and activity, then starts fresh tracking', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'yis-analytics-reset-'));
+  try {
+    const analytics = createAnalytics(dir);
+    await analytics.init();
+    const oldUser = { from: { id: 11111, username: 'old-user', first_name: 'Old' }, chat: { id: 11111 } };
+    await analytics.record(oldUser, 'start');
+    await analytics.record(oldUser, 'link', { platform: 'youtube', url: 'https://youtu.be/old-video', status: 'submitted' });
+    await analytics.record(oldUser, 'success', { platform: 'youtube', url: 'https://youtu.be/old-video' });
+    const previous = await analytics.reset();
+    assert.equal(previous.users, 1);
+    assert.equal(previous.links, 1);
+    assert.equal(previous.success, 1);
+    assert.equal(previous.failed, 0);
+    assert.equal(previous.events, 3);
+    assert.deepEqual(await analytics.summary(), {
+      users: 0, links: 0, success: 0, failed: 0,
+      platforms: { youtube: 0, soundcloud: 0, instagram: 0 }
+    });
+    assert.equal(await analytics.user('11111'), null);
+    const emptyReport = await analytics.exportText();
+    assert.match(emptyReport, /Users: 0/);
+    assert.match(emptyReport, /Total recorded events: 0/);
+    assert.doesNotMatch(emptyReport, /old-video|old-user|Telegram ID: 11111/);
+    const newUser = { from: { id: 22222, username: 'new-user', first_name: 'New' }, chat: { id: 22222 } };
+    await analytics.record(newUser, 'start');
+    await analytics.record(newUser, 'link', { platform: 'instagram', url: 'https://www.instagram.com/reel/new123/' });
+    assert.equal((await analytics.summary()).users, 1);
+    const freshReport = await analytics.exportText();
+    assert.match(freshReport, /Telegram ID: 22222/);
+    assert.doesNotMatch(freshReport, /11111|old-video/);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
