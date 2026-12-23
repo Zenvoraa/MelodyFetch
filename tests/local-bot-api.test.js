@@ -41,5 +41,11 @@ test('users can send links directly and the bot automatically detects the platfo
   assert.match(app, /Choose YouTube video quality/);
   assert.match(app, /scq_128/);
   assert.match(app, /scq_320/);
-  assert.match(app, /No need to select a platform/);
+  assert.match(app, /Welcome to YIS Downloader/);
+  assert.match(app, /سلام! 👋 به YIS Downloader خوش اومدی/);
+  assert.doesNotMatch(app, /No need to select a platform|نیازی به انتخاب پلتفرم/);
+  assert.match(app, /pendingCookieUpload\.has\(cookieUserId\)/);
+  assert.match(app, /saveYoutubeCookieText\(ctx, value\)/);
+  assert.match(app, /Could not delete sensitive YouTube cookie message/);
+  assert.match(app, /Could not delete sensitive cookie document message/);
 });
