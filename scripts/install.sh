@@ -299,6 +299,18 @@ WantedBy=multi-user.target
 EOF
 
 log "Enabling and starting the service."
+# The installer runs as root with umask 077, so cloned source files and
+# generated build directories may otherwise be root-owned and unreadable by
+# the unprivileged systemd service account. Normalize the complete application
+# tree only after all downloads, builds, and configuration writes are finished.
+log "Applying secure ownership and permissions to the complete application tree."
+chown -R melodyfetch:melodyfetch "$APP_DIR"
+find "$APP_DIR" -type d -exec chmod 700 {} +
+find "$APP_DIR" -type f -exec chmod u+rwX,go-rwx {} +
+chmod 600 "$ENV_FILE"
+chmod 700 "$APP_DIR"
+ok "Application files are owned by melodyfetch with private directory/file permissions."
+
 systemctl daemon-reload
 systemctl enable --now "$POT_SERVICE"
 systemctl is-active --quiet "$POT_SERVICE" || die "PO Token provider did not become active. Check: journalctl -u $POT_SERVICE -n 80"
