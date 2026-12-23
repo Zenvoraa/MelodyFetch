@@ -225,7 +225,7 @@ bot.command('cancel', ctx => {
   pendingChats.delete(id);
   return ctx.reply('لغو شد. / Cancelled.');
 });
-bot.command('status', ctx => isAdmin(ctx) ? ctx.reply('YIS Downloader is online. / ربات فعال است.\nTelegram API: ' + (process.env.TELEGRAM_API_ROOT || 'official') + '\nMax file: ' + config.maxFileSizeMb + ' MB') : ctx.reply('Not authorized.'));
+bot.command('status', ctx => isAdmin(ctx) ? ctx.reply('YIS Downloader is online. / ربات فعال است.\nTelegram API: ' + (process.env.TELEGRAM_API_ROOT || 'official') + '\nMax file: ' + config.maxFileSizeMb + ' MB\nActive downloads: ' + activeDownloadJobs + '/' + maxConcurrentJobs + '\nQueued downloads: ' + jobQueue.length + '/' + maxQueuedJobs) : ctx.reply('Not authorized.'));
 bot.command('admins', ctx => {
   if (!isOwner(ctx)) return ctx.reply('فقط مالک اصلی اجازه مدیریت ادمین‌ها را دارد.');
   const ids = adminAccess.list();
@@ -571,7 +571,14 @@ function startNextQueuedJob() {
 async function scheduleDownloadJob(ctx, id, run) {
   if (busy.has(id) || queuedChats.has(id) || pendingChats.has(id)) return ctx.reply(t(ctx).busy);
   const job = { ctx, id, run };
-  if (activeDownloadJobs < maxConcurrentJobs) return runScheduledJob(job);
+  if (activeDownloadJobs < maxConcurrentJobs) {
+    // Never await a long download inside a Telegraf update handler: polling processes updates sequentially.
+    // Start the bounded worker in the background so /report and admin commands remain responsive.
+    void runScheduledJob(job);
+    return ctx.reply(getLang(ctx) === 'fa'
+      ? '✅ درخواستت ثبت شد و پردازش دانلود شروع شد. نتیجه را همین‌جا دریافت می‌کنی.'
+      : '✅ Your request is accepted and downloading has started. I will send the result here.');
+  }
   if (jobQueue.length >= maxQueuedJobs) {
     return ctx.reply('صف دانلود پر است؛ کمی بعد دوباره تلاش کن. / Download queue is full. Try again later.');
   }
@@ -593,25 +600,25 @@ async function processLink(ctx,url) {
     var isIg = ['instagram.com','m.instagram.com'].includes(host);
   } catch { return ctx.reply(t(ctx).bad); }
   if (isIg && isInstagramProfileUrl(safe)) {
-    busy.add(id);
-    try {
-      await ctx.reply(t(ctx).working);
-      const profile = await getInstagramProfile(safe,config);
-      const fa = getLang(ctx) === 'fa';
-      const lines = [fa ? '📸 اطلاعات پروفایل اینستاگرام' : '📸 Instagram profile', '👤 @'+profile.username];
-      if (profile.name) lines.push((fa ? 'نام: ' : 'Name: ')+profile.name);
-      if (profile.followers != null) lines.push((fa ? 'دنبال‌کننده‌ها: ' : 'Followers: ')+profile.followers);
-      if (profile.posts != null) lines.push((fa ? 'تعداد پست‌ها: ' : 'Posts: ')+profile.posts);
-      if (profile.following != null) lines.push((fa ? 'دنبال‌شوندگان: ' : 'Following: ')+profile.following);
-      if (profile.is_private != null) lines.push((fa ? 'خصوصی: ' : 'Private: ')+(profile.is_private ? 'بله' : 'خیر'));
-      if (profile.is_verified) lines.push(fa ? 'تأییدشده: بله' : 'Verified: Yes');
-      if (profile.biography || profile.description) lines.push('\n'+(profile.biography || profile.description).slice(0,700));
-      lines.push(fa ? '\nبرای دانلود، لینک مستقیم یک Reel یا Post را ارسال کن.' : '\nTo download media, send a direct Reel or Post URL.');
-      const caption = lines.join('\n');
-      if (profile.thumbnail) return ctx.replyWithPhoto(profile.thumbnail,{caption:caption.slice(0,1000)});
-      return ctx.reply(caption);
-    } catch (e) { return ctx.reply(t(ctx).fail+'\n'+String(e.message).slice(0,700)); }
-    finally { busy.delete(id); }
+    return scheduleDownloadJob(ctx, id, async () => {
+      try {
+        await ctx.reply(t(ctx).working);
+        const profile = await getInstagramProfile(safe,config);
+        const fa = getLang(ctx) === 'fa';
+        const lines = [fa ? '📸 اطلاعات پروفایل اینستاگرام' : '📸 Instagram profile', '👤 @'+profile.username];
+        if (profile.name) lines.push((fa ? 'نام: ' : 'Name: ')+profile.name);
+        if (profile.followers != null) lines.push((fa ? 'دنبال‌کننده‌ها: ' : 'Followers: ')+profile.followers);
+        if (profile.posts != null) lines.push((fa ? 'تعداد پست‌ها: ' : 'Posts: ')+profile.posts);
+        if (profile.following != null) lines.push((fa ? 'دنبال‌شوندگان: ' : 'Following: ')+profile.following);
+        if (profile.is_private != null) lines.push((fa ? 'خصوصی: ' : 'Private: ')+(profile.is_private ? 'بله' : 'خیر'));
+        if (profile.is_verified) lines.push(fa ? 'تأییدشده: بله' : 'Verified: Yes');
+        if (profile.biography || profile.description) lines.push('\\n'+(profile.biography || profile.description).slice(0,700));
+        lines.push(fa ? '\\nبرای دانلود، لینک مستقیم یک Reel یا Post را ارسال کن.' : '\\nTo download media, send a direct Reel or Post URL.');
+        const caption = lines.join('\\n');
+        if (profile.thumbnail) return ctx.replyWithPhoto(profile.thumbnail,{caption:caption.slice(0,1000)});
+        return ctx.reply(caption);
+      } catch (e) { return ctx.reply(t(ctx).fail+'\\n'+String(e.message).slice(0,700)); }
+    });
   }
   if (isIg) {
     await ctx.reply(getLang(ctx) === 'fa'
