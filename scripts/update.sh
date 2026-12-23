@@ -107,7 +107,7 @@ git config --global --add safe.directory "$APP_DIR" || true
 git config --global --add safe.directory "$POT_DIR" || true
 cd "$APP_DIR"
 if git ls-remote --exit-code "$REPO" "refs/heads/$VERSION" >/dev/null 2>&1; then
-  # Fetch into FETCH_HEAD instead of updating a possibly stale/rejected remote-tracking ref.
+  # Fetch directly from the repository URL; never update origin/main or depend on its stale tracking ref.
   git fetch --depth 1 "$REPO" "refs/heads/$VERSION"
   git checkout -B "$VERSION" FETCH_HEAD
 else
