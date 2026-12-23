@@ -70,6 +70,27 @@ function createAnalytics(dataDir) {
       platforms
     };
   }
+  async function reset() {
+    return queue(async () => {
+      const all = Object.values(users);
+      const previous = {
+        users: all.length,
+        links: all.reduce((n, u) => n + (u.totalLinks || 0), 0),
+        success: all.reduce((n, u) => n + (u.downloadsSucceeded || 0), 0),
+        failed: all.reduce((n, u) => n + (u.downloadsFailed || 0), 0)
+      };
+      try {
+        previous.events = (await fs.readFile(eventsFile, 'utf8')).split(String.fromCharCode(10)).filter(Boolean).length;
+      } catch (e) { if (e.code !== 'ENOENT') throw e; previous.events = 0; }
+      users = {};
+      await persistUsers();
+      const tmp = eventsFile + '.tmp';
+      await fs.writeFile(tmp, '', { mode: 0o600 });
+      await fs.chmod(tmp, 0o600);
+      await fs.rename(tmp, eventsFile);
+      return previous;
+    });
+  }
   async function listUsers() {
     await writeChain;
     return Object.values(users).sort((a, b) => String(b.lastSeenAt).localeCompare(String(a.lastSeenAt)));
@@ -118,6 +139,6 @@ function createAnalytics(dataDir) {
     lines.push('', 'Total recorded events: ' + events.length);
     return lines.join(String.fromCharCode(10)) + String.fromCharCode(10);
   }
-  return { init, record, summary, listUsers, user, exportText };
+  return { init, record, summary, reset, listUsers, user, exportText };
 }
 module.exports = { createAnalytics };
