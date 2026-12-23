@@ -85,11 +85,25 @@ chmod 600 "$ENV_FILE"
 systemctl daemon-reload
 systemctl enable "$SERVICE"
 systemctl restart "$SERVICE"
-for n in $(seq 1 30); do
-  if ss -ltn 2>/dev/null | grep -q '127.0.0.1:8081'; then break; fi
+# Wait for the actual Bot API health endpoint, not merely a listening socket.
+# A TCP listener can appear before the API is ready to handle requests.
+API_READY=false
+for n in $(seq 1 90); do
+  if curl -fsS --max-time 5 "http://127.0.0.1:8081/bot${BOT_TOKEN}/getMe" -o "$TMP/getme.json" 2>/dev/null \
+    && grep -q '"ok":true' "$TMP/getme.json"; then
+    API_READY=true
+    break
+  fi
+  if ! systemctl is-active --quiet "$SERVICE"; then
+    systemctl restart "$SERVICE" || true
+  fi
   sleep 2
 done
-ss -ltn 2>/dev/null | grep -q '127.0.0.1:8081' || die "Local Bot API did not open 127.0.0.1:8081; refusing to log out the hosted API."
+[[ "$API_READY" == true ]] || {
+  systemctl status "$SERVICE" --no-pager -l >&2 || true
+  journalctl -u "$SERVICE" -n 40 --no-pager >&2 || true
+  die "Local Bot API health check did not succeed on 127.0.0.1:8081; refusing to log out the hosted API."
+}
 
 ROOT="$(get_env TELEGRAM_API_ROOT)"
 if [[ "$ROOT" != "http://127.0.0.1:8081" ]]; then
