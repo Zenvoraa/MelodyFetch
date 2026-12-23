@@ -107,10 +107,10 @@ git config --global --add safe.directory "$APP_DIR" || true
 git config --global --add safe.directory "$POT_DIR" || true
 cd "$APP_DIR"
 if git ls-remote --exit-code "$REPO" "refs/heads/$VERSION" >/dev/null 2>&1; then
-  git fetch --depth 1 origin "refs/heads/$VERSION:refs/remotes/origin/$VERSION"
+  git fetch --depth 1 origin "+refs/heads/$VERSION:refs/remotes/origin/$VERSION"
   git checkout -B "$VERSION" "origin/$VERSION"
 else
-  git fetch --depth 1 origin "refs/tags/$VERSION:refs/tags/$VERSION"
+  git fetch --depth 1 origin "+refs/tags/$VERSION:refs/tags/$VERSION"
   git checkout --detach -f "refs/tags/$VERSION"
 fi
 printf '%s\n' "$VERSION" > "$APP_DIR/.melodyfetch-ref"
