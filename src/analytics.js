@@ -101,10 +101,16 @@ function createAnalytics(dataDir) {
       ].join(String.fromCharCode(10)));
       const history = eventsByUser.get(String(u.id)) || [];
       if (!history.length) lines.push('No detailed activity recorded.');
+      // Some older event writers recorded the submitted URL only on the LINK event.
+      // Carry that URL forward to a matching success/failure event if its own URL is absent.
+      const lastUrlByPlatform = new Map();
       for (const e of history) {
+        if (e.type === 'link' && e.url && e.platform) lastUrlByPlatform.set(e.platform, e.url);
+        const eventUrl = e.url || (e.platform ? lastUrlByPlatform.get(e.platform) : null) || null;
         const label = e.type === 'link' ? 'LINK SUBMITTED' : e.type === 'success' ? 'DOWNLOAD SUCCESS' : e.type === 'failure' ? 'DOWNLOAD FAILED' : e.type.toUpperCase();
         lines.push('[' + e.at + '] ' + label + ' | Platform: ' + (e.platform || '-') + ' | Status: ' + (e.status || '-') + (e.quality ? ' | Quality: ' + e.quality : ''));
-        if (e.url) lines.push('Submitted URL: ' + e.url);
+        if (eventUrl) lines.push('🔗 Submitted link (open/copy): ' + eventUrl);
+        else if (e.type === 'link' || e.type === 'success' || e.type === 'failure') lines.push('🔗 Submitted link: URL was not recorded for this historical event.');
         if (e.title) lines.push('Downloaded title: ' + e.title);
       }
       lines.push('---');
