@@ -1,0 +1,86 @@
+name: Build precompiled Telegram Bot API
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Install build dependencies on GitHub runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends git cmake gperf build-essential libssl-dev zlib1g-dev
+
+      - name: Build official Telegram Bot API
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          git clone --depth 1 --recursive https://github.com/tdlib/telegram-bot-api.git "$RUNNER_TEMP/telegram-bot-api-src"
+          cmake -S "$RUNNER_TEMP/telegram-bot-api-src" -B "$RUNNER_TEMP/telegram-bot-api-src/build" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/telegram-bot-api-install"
+          cmake --build "$RUNNER_TEMP/telegram-bot-api-src/build" --target install --parallel 2
+          test -x "$RUNNER_TEMP/telegram-bot-api-install/bin/telegram-bot-api"
+
+      - name: Bundle runtime libraries and create archive
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          ROOT="$RUNNER_TEMP/bundle"
+          mkdir -p "$ROOT/bin" "$ROOT/lib"
+          cp "$RUNNER_TEMP/telegram-bot-api-install/bin/telegram-bot-api" "$ROOT/bin/telegram-bot-api.real"
+
+          ldd "$ROOT/bin/telegram-bot-api.real" | awk '/=> \\// {print $3} /^\\// {print $1}' | while IFS= read -r library; do
+            [[ -f "$library" ]] || continue
+            name="$(basename "$library")"
+            case "$name" in
+              libc.so.*|libm.so.*|libpthread.so.*|libdl.so.*|librt.so.*|ld-linux*.so.*|libresolv.so.*|libutil.so.*) continue ;;
+            esac
+            cp -L "$library" "$ROOT/lib/$name"
+          done
+
+          cat > "$ROOT/bin/telegram-bot-api" <<'WRAPPER'
+          #!/usr/bin/env bash
+          set -e
+          DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
+          export LD_LIBRARY_PATH="$DIR/../lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          exec "$DIR/telegram-bot-api.real" "$@"
+          WRAPPER
+          chmod 755 "$ROOT/bin/telegram-bot-api" "$ROOT/bin/telegram-bot-api.real"
+
+          tar -C "$ROOT" -czf "$RUNNER_TEMP/telegram-bot-api-linux-x86_64.tar.gz" bin lib
+          cd "$RUNNER_TEMP"
+          sha256sum telegram-bot-api-linux-x86_64.tar.gz > telegram-bot-api-linux-x86_64.tar.gz.sha256
+          ls -lh telegram-bot-api-linux-x86_64.tar.gz*
+
+      - name: Point stable prebuilt release tag at this build
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const tag = 'telegram-bot-api-prebuilt';
+            try {
+              await github.rest.git.getRef({owner: context.repo.owner, repo: context.repo.repo, ref: 'tags/' + tag});
+              await github.rest.git.updateRef({owner: context.repo.owner, repo: context.repo.repo, ref: 'tags/' + tag, sha: context.sha, force: true});
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              await github.rest.git.createRef({owner: context.repo.owner, repo: context.repo.repo, ref: 'refs/tags/' + tag, sha: context.sha});
+            }
+
+      - name: Publish or update the prebuilt release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: telegram-bot-api-prebuilt
+          name: MelodyFetch precompiled Telegram Bot API
+          body: Automated x86_64 Ubuntu 22.04 build of the official Telegram Bot API, with non-glibc runtime libraries bundled. The VPS installer downloads this archive and does not compile on the server.
+          files: |
+            ${{ runner.temp }}/telegram-bot-api-linux-x86_64.tar.gz
+            ${{ runner.temp }}/telegram-bot-api-linux-x86_64.tar.gz.sha256
+          overwrite_files: true
+          make_latest: false
