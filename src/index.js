@@ -46,7 +46,7 @@ const pendingCookieUpload = new Set();
 const pendingInstagramCookieUpload = new Set();
 const maxConcurrentJobs = Math.max(1, Math.min(5, Number(process.env.MAX_CONCURRENT_JOBS || 1)));
 const maxQueuedJobs = Math.max(1, Math.min(100, Number(process.env.MAX_QUEUED_JOBS || 20)));
-const lang = new Map(), platform = new Map(), pendingUrl = new Map(), quality = new Map(), audioChoice = new Map();
+const lang = new Map(), platform = new Map(), pendingUrl = new Map(), quality = new Map(), audioChoice = new Map(), soundCloudQuality = new Map();
 let settings = { forceJoinEnabled: false, channels: [], youtubeCookiesEnabled: false, youtubeCookiesUpdatedAt: null };
 let settingsWrite = Promise.resolve();
 
@@ -191,7 +191,7 @@ bot.command('cancel', ctx => {
   const id = String(ctx.chat.id);
   const queuedIndex = jobQueue.findIndex(job => job.id === id);
   if (queuedIndex >= 0) { jobQueue.splice(queuedIndex, 1); queuedChats.delete(id); }
-  pendingUrl.delete(ctx.chat.id); platform.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id);
+  pendingUrl.delete(ctx.chat.id); platform.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id); soundCloudQuality.delete(ctx.chat.id);
   pendingChats.delete(id);
   return ctx.reply('لغو شد. / Cancelled.');
 });
@@ -266,7 +266,17 @@ function adminKeyboard() {
   ]);
 }
 bot.action('adm_users', async ctx => { if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; } await ctx.answerCbQuery(); const s = await analytics.summary(); return ctx.reply('👥 آمار کاربران\nکاربران: ' + s.users + '\nلینک‌ها: ' + s.links + '\nدانلودهای موفق: ' + s.success + '\nناموفق: ' + s.failed + '\nYouTube: ' + s.platforms.youtube + '\nSoundCloud: ' + s.platforms.soundcloud + '\nInstagram: ' + s.platforms.instagram + '\n\nگزارش کامل: /report'); });
-bot.action('adm_providers', async ctx => { if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; } await ctx.answerCbQuery(); const list = providerStore.list(); return ctx.reply('🔌 Providerها\n' + (list.map(p => p.id + ' | ' + p.platform + ' | ' + (p.enabled ? 'فعال' : 'غیرفعال') + ' | ' + (p.adapter === 'pending' ? 'نیازمند Adapter' : 'آماده')).join('\n') || 'Provider سفارشی ثبت نشده است.') + '\nبرای افزودن: /provider_add'); });
+function providerStatusText() {
+  const builtins = [
+    '▶️ YouTube — فعال: yt-dlp + افزونه محلی PO Token',
+    '☁️ SoundCloud — فعال: yt-dlp (بهترین جریان صوتی در دسترس)',
+    '📸 Instagram — فعال: Instaloader، سپس gallery-dl و yt-dlp به‌عنوان مسیرهای جایگزین'
+  ];
+  const custom = providerStore.list();
+  const customLines = custom.length ? custom.map(p => '• ' + p.name + ' [' + p.id + '] | ' + p.platform + ' | ' + (p.enabled ? 'فعال' : 'غیرفعال') + ' | ' + (p.adapter === 'pending' ? 'Adapter در انتظار پیاده‌سازی' : 'Adapter آماده')) : ['• Provider سفارشی ثبت نشده است.'];
+  return '🔌 وضعیت موتورهای دانلود و API Providerها\n\nموتورهای داخلی مورد استفاده فعلی:\n' + builtins.join('\n') + '\n\nAPIهای سفارشی ثبت‌شده:\n' + customLines.join('\n') + '\n\nنکته: عدد صفر فقط یعنی API سفارشی ثبت نکرده‌ای؛ موتورهای داخلی بالا فعال‌اند. برای افزودن API جدید: /provider_add';
+}
+bot.action('adm_providers', async ctx => { if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; } await ctx.answerCbQuery(); return ctx.reply(providerStatusText()); });
 bot.command('users', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
   const s = await analytics.summary();
@@ -299,10 +309,7 @@ bot.command('report', async ctx => {
 });
 bot.command('providers', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
-  const list = providerStore.list();
-  const lines = list.map(p => '• ' + p.id + ' | ' + p.platform + ' | ' + p.name + ' | ' + (p.enabled ? 'فعال' : 'غیرفعال') + ' | ' + (p.adapter === 'pending' ? 'نیازمند Adapter' : 'آماده')).join('\n');
-  return ctx.reply('🔌 Providerهای ثبت‌شده\n\n' + (lines || 'هنوز Provider سفارشی ثبت نشده است.') +
-    '\n\nبرای افزودن: /provider_add <youtube|soundcloud|instagram> <id> <name> <https_endpoint>\nکلید API را بعد از درخواست، فقط در همین چت خصوصی ارسال کن.');
+  return ctx.reply(providerStatusText() + '\n\nفرمت ثبت API سفارشی:\n/provider_add <youtube|soundcloud|instagram> <id> <name> <https_endpoint>\nکلید API را بعد از درخواست، فقط در همین چت خصوصی ارسال کن.');
 });
 bot.command('provider_add', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
@@ -488,7 +495,7 @@ bot.action('fj_check', async ctx => {
 });
 bot.action(/^l_(fa|en)$/, async ctx => { lang.set(ctx.chat.id,ctx.match[1]); await ctx.answerCbQuery(); return ctx.reply(t(ctx).welcome,menu(ctx)); });
 bot.action(/^p_(yt|sc|ig)$/, async ctx => {
-  platform.set(ctx.chat.id,ctx.match[1]); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id); pendingUrl.delete(ctx.chat.id);
+  platform.set(ctx.chat.id,ctx.match[1]); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id); soundCloudQuality.delete(ctx.chat.id); pendingUrl.delete(ctx.chat.id);
   await ctx.answerCbQuery(); return ctx.reply(t(ctx).send);
 });
 bot.action(/^a_(video|audio)$/, async ctx => {
@@ -497,6 +504,10 @@ bot.action(/^a_(video|audio)$/, async ctx => {
 });
 bot.action(/^q_(240p|360p|480p|720p|1080p)$/, async ctx => {
   quality.set(ctx.chat.id,ctx.match[1]); await ctx.answerCbQuery();
+  return processLink(ctx,pendingUrl.get(ctx.chat.id));
+});
+bot.action(/^scq_(128|320)$/, async ctx => {
+  soundCloudQuality.set(ctx.chat.id, Number(ctx.match[1])); await ctx.answerCbQuery();
   return processLink(ctx,pendingUrl.get(ctx.chat.id));
 });
 
@@ -589,6 +600,11 @@ async function processLink(ctx,url) {
     } catch (e) { return ctx.reply(t(ctx).fail+'\n'+String(e.message).slice(0,700)); }
     finally { busy.delete(id); }
   }
+  if (isSc && !soundCloudQuality.has(ctx.chat.id)) {
+    pendingChats.add(id);
+    pendingUrl.set(ctx.chat.id,safe);
+    return ctx.reply('🎧 کیفیت خروجی آهنگ SoundCloud را انتخاب کن:\n\n128 kbps — حجم کمتر\n320 kbps — حجم بالاتر؛ اگر منبع کیفیت پایین‌تری داشته باشد، تبدیل به 320 کیفیت واقعی را افزایش نمی‌دهد.', Markup.inlineKeyboard([[Markup.button.callback('🎵 MP3 128 kbps','scq_128')],[Markup.button.callback('🎧 MP3 320 kbps','scq_320')]]));
+  }
   if (isYt && !audioChoice.has(ctx.chat.id)) {
     pendingChats.add(id);
     pendingUrl.set(ctx.chat.id,safe); quality.delete(ctx.chat.id);
@@ -609,7 +625,7 @@ async function processLink(ctx,url) {
       await ctx.reply(t(ctx).audioDone);
       result = await downloadYouTubeAudio(safe,downloadConfig);
     } else {
-      result = isYt ? await downloadYouTube(safe,quality.get(ctx.chat.id) || '720p',downloadConfig) : (isIg ? await downloadInstagram(safe,downloadConfig) : await downloadSoundCloud(safe,downloadConfig));
+      result = isYt ? await downloadYouTube(safe,quality.get(ctx.chat.id) || '720p',downloadConfig) : (isIg ? await downloadInstagram(safe,downloadConfig) : await downloadSoundCloud(safe,downloadConfig,soundCloudQuality.get(ctx.chat.id) || 320));
     }
     const mediaFiles = Array.isArray(result.files) ? result.files : [result.file];
     const platformName = isYt ? (audioChoice.get(ctx.chat.id) === true ? 'YouTube Audio' : 'YouTube Video') : (isIg ? 'Instagram' : 'SoundCloud');
@@ -622,7 +638,7 @@ async function processLink(ctx,url) {
   } catch (e) { await analytics.record(ctx, 'failure', { platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud' }).catch(() => {}); await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
   finally {
     if (result) await result.cleanup().catch(() => {});
-    pendingUrl.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id); pendingChats.delete(id);
+    pendingUrl.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id); soundCloudQuality.delete(ctx.chat.id); pendingChats.delete(id);
   }
   });
 }
