@@ -449,7 +449,12 @@ bot.action(/^q_(240p|360p|480p|720p|1080p)$/, async ctx => {
   return processLink(ctx,pendingUrl.get(ctx.chat.id));
 });
 bot.action(/^scq_(128|320)$/, async ctx => {
-  soundCloudQuality.set(ctx.chat.id, Number(ctx.match[1])); await ctx.answerCbQuery();
+  const bitrate = Number(ctx.match[1]);
+  soundCloudQuality.set(ctx.chat.id, bitrate);
+  await ctx.answerCbQuery('🎵 انتخابت ثبت شد؛ دانلود آهنگ شروع می‌شود.');
+  await ctx.reply(bitrate === 128
+    ? '🎵 درخواستت ثبت شد. در حال دانلود آهنگ SoundCloud با کیفیت 128 kbps هستم؛ لطفاً کمی منتظر بمان…'
+    : '🎧 درخواستت ثبت شد. در حال دانلود آهنگ SoundCloud با کیفیت 320 kbps هستم؛ لطفاً کمی منتظر بمان…');
   return processLink(ctx,pendingUrl.get(ctx.chat.id));
 });
 
