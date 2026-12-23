@@ -261,9 +261,12 @@ function adminKeyboard() {
     [Markup.button.callback('🔕 Disable force join','adm_fj_off')],
     [Markup.button.callback('📋 List channels','adm_fj_list')],
     [Markup.button.callback('🍪 مدیریت کوکی YouTube','adm_yc')],
-    [Markup.button.callback('📸 مدیریت Session اینستاگرام','adm_ic')]
+    [Markup.button.callback('📸 مدیریت Session اینستاگرام','adm_ic')],
+    [Markup.button.callback('👥 آمار کاربران / Users','adm_users'), Markup.button.callback('🔌 API Providers','adm_providers')]
   ]);
 }
+bot.action('adm_users', async ctx => { if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; } await ctx.answerCbQuery(); return ctx.telegram.sendMessage(ctx.chat.id, 'برای آمار کامل از دستور /users و برای فایل گزارش از /report استفاده کن.'); });
+bot.action('adm_providers', async ctx => { if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; } await ctx.answerCbQuery(); return ctx.telegram.sendMessage(ctx.chat.id, 'برای مدیریت Providerها از /providers استفاده کن.'); });
 bot.command('users', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
   const s = await analytics.summary();
@@ -613,8 +616,8 @@ async function processLink(ctx,url) {
     for (let i = 0; i < mediaFiles.length; i++) {
       const itemTitle = i === 0 ? (result.title || 'Media') : ((result.title || platformName) + ' (' + (i + 1) + '/' + mediaFiles.length + ')');
       await uploadAndRemember(ctx, mediaFiles[i], itemTitle, platformName, quality.get(ctx.chat.id));
+      await analytics.record(ctx, 'success', { platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud', title: itemTitle });
     }
-    await analytics.record(ctx, 'success', { platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud', title: result.title });
     await ctx.reply('✅ آماده‌سازی و تحویل فایل‌ها انجام شد. برای دیدن فایل‌های قبلی از /myfiles استفاده کن.');
   } catch (e) { await analytics.record(ctx, 'failure', { platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud' }).catch(() => {}); await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
   finally {
