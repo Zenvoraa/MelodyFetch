@@ -6,6 +6,7 @@ test('accepts supported YouTube and SoundCloud URLs', () => {
   assert.match(assertSupportedUrl('https://youtu.be/abc123'), /youtu\.be/);
   assert.match(assertSupportedUrl('https://www.youtube.com/watch?v=abc123'), /youtube\.com/);
   assert.match(assertSupportedUrl('https://soundcloud.com/artist/track'), /soundcloud\.com/);
+  assert.match(assertSupportedUrl('https://on.soundcloud.com/nIzOOu4nJAhPhotCAo'), /on\.soundcloud\.com/);
 });
 
 test('rejects unsupported domains and malformed URLs', () => {
@@ -138,4 +139,9 @@ test('large YouTube and SoundCloud media use the configured Local Bot API limit'
     maxFileSizeMb: 1900
   }, 'downloads/test.%(ext)s');
   assert.equal(sc[sc.indexOf('--max-filesize') + 1], '1900M');
+});
+
+test('SoundCloud accepts official on.soundcloud.com share URLs', () => {
+  const args = buildSoundCloudArgs('https://on.soundcloud.com/nIzOOu4nJAhPhotCAo', { maxFileSizeMb: 49 }, 'downloads/test.%(ext)s');
+  assert.ok(args.includes('https://on.soundcloud.com/nIzOOu4nJAhPhotCAo'));
 });
