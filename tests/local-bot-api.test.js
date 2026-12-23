@@ -30,3 +30,16 @@ test('Cloudflare R2 dependencies and storage module are absent', () => {
   assert.equal(Object.keys(pkg.dependencies).some(name => name.startsWith('@aws-sdk/')), false);
   assert.equal(fs.existsSync(path.join(root, 'src/storage.js')), false);
 });
+
+test('users can send links directly and the bot automatically detects the platform', () => {
+  const app = read('src/index.js');
+  assert.match(app, /const isYt = \['youtube\.com','m\.youtube\.com','youtu\.be','music\.youtube\.com'\]/);
+  assert.match(app, /const isSc = \['soundcloud\.com','m\.soundcloud\.com','on\.soundcloud\.com'\]/);
+  assert.match(app, /const isIg = \['instagram\.com','m\.instagram\.com'\]/);
+  assert.doesNotMatch(app, /bot\.action\(\/\^p_\(yt\|sc\|ig\)/);
+  assert.doesNotMatch(app, /const selected = platform\.get/);
+  assert.match(app, /Choose YouTube video quality/);
+  assert.match(app, /scq_128/);
+  assert.match(app, /scq_320/);
+  assert.match(app, /No need to select a platform/);
+});
