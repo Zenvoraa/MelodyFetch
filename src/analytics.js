@@ -30,6 +30,7 @@ function createAnalytics(dataDir) {
       old.firstName = String(ctx.from.first_name || old.firstName || '').slice(0, 100);
       old.lastName = String(ctx.from.last_name || old.lastName || '').slice(0, 100);
       old.lastSeenAt = now;
+      if (type === 'start' && !old.startedAt) old.startedAt = now;
       if (type === 'link') {
         old.totalLinks++;
         const p = ['youtube', 'soundcloud', 'instagram'].includes(details.platform) ? details.platform : null;
@@ -82,21 +83,22 @@ function createAnalytics(dataDir) {
     try { events = (await fs.readFile(eventsFile, 'utf8')).split(String.fromCharCode(10)).filter(Boolean).map(line => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean); } catch {}
     const eventsByUser = new Map();
     for (const event of events) { const list = eventsByUser.get(String(event.userId)) || []; list.push(event); eventsByUser.set(String(event.userId), list); }
-    for (const u of rows) lines.push([
-      'Telegram ID: ' + u.id,
-      'Name: ' + [u.firstName, u.lastName].filter(Boolean).join(' '),
-      'Username: ' + (u.username ? '@' + u.username : '-'),
-      'First interaction: ' + u.firstSeenAt,
-      'Last active: ' + u.lastSeenAt,
-      'Links: ' + u.totalLinks,
-      'Successful downloads: ' + u.downloadsSucceeded,
-      'Failed downloads: ' + u.downloadsFailed,
-      'YouTube: ' + (u.platforms?.youtube || 0),
-      'SoundCloud: ' + (u.platforms?.soundcloud || 0),
-      'Instagram: ' + (u.platforms?.instagram || 0),
-      '',
-      'LINK / DOWNLOAD HISTORY:'
-    ].join(String.fromCharCode(10)));
+    for (const u of rows) {
+      lines.push([
+        'Telegram ID: ' + u.id,
+        'Name: ' + [u.firstName, u.lastName].filter(Boolean).join(' '),
+        'Username: ' + (u.username ? '@' + u.username : '-'),
+        'Bot started / first seen: ' + (u.startedAt || u.firstSeenAt),
+        'Last active: ' + u.lastSeenAt,
+        'Links: ' + u.totalLinks,
+        'Successful downloads: ' + u.downloadsSucceeded,
+        'Failed downloads: ' + u.downloadsFailed,
+        'YouTube: ' + (u.platforms?.youtube || 0),
+        'SoundCloud: ' + (u.platforms?.soundcloud || 0),
+        'Instagram: ' + (u.platforms?.instagram || 0),
+        '',
+        'LINK / DOWNLOAD HISTORY:'
+      ].join(String.fromCharCode(10)));
       const history = eventsByUser.get(String(u.id)) || [];
       if (!history.length) lines.push('No detailed activity recorded.');
       for (const e of history) {
@@ -106,8 +108,8 @@ function createAnalytics(dataDir) {
         if (e.title) lines.push('Downloaded title: ' + e.title);
       }
       lines.push('---');
-    lines.push('', 'Recent activity (latest 500 events):');
-    lines.push('Total recorded events: ' + events.length);
+    }
+    lines.push('', 'Total recorded events: ' + events.length);
     return lines.join(String.fromCharCode(10)) + String.fromCharCode(10);
   }
   return { init, record, summary, listUsers, user, exportText };
