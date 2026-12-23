@@ -39,7 +39,7 @@ function createAnalytics(dataDir) {
       if (type === 'failure') old.downloadsFailed++;
       users[id] = old;
       await persistUsers();
-      const event = { at: now, userId: id, type, platform: details.platform || null, status: details.status || null, title: details.title ? String(details.title).slice(0, 160) : null };
+      const event = { at: now, userId: id, type, platform: details.platform || null, status: details.status || (type === 'success' ? 'success' : type === 'failure' ? 'failed' : null), url: details.url ? String(details.url).slice(0, 2048) : null, title: details.title ? String(details.title).slice(0, 200) : null, quality: details.quality ? String(details.quality).slice(0, 30) : null };
       await fs.appendFile(eventsFile, JSON.stringify(event) + String.fromCharCode(10), { mode: 0o600 });
       await fs.chmod(eventsFile, 0o600).catch(() => {});
       try {
@@ -77,7 +77,11 @@ function createAnalytics(dataDir) {
   async function exportText() {
     await writeChain;
     const rows = Object.values(users).sort((a, b) => String(a.firstSeenAt).localeCompare(String(b.firstSeenAt)));
-    const lines = ['MelodyFetch - User & Activity Report', 'Generated: ' + new Date().toISOString(), 'Users: ' + rows.length, ''];
+    const lines = ['YIS Downloader - User & Activity Report', 'Generated: ' + new Date().toISOString(), 'Users: ' + rows.length, ''];
+    let events = [];
+    try { events = (await fs.readFile(eventsFile, 'utf8')).split(String.fromCharCode(10)).filter(Boolean).map(line => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean); } catch {}
+    const eventsByUser = new Map();
+    for (const event of events) { const list = eventsByUser.get(String(event.userId)) || []; list.push(event); eventsByUser.set(String(event.userId), list); }
     for (const u of rows) lines.push([
       'Telegram ID: ' + u.id,
       'Name: ' + [u.firstName, u.lastName].filter(Boolean).join(' '),
@@ -90,18 +94,20 @@ function createAnalytics(dataDir) {
       'YouTube: ' + (u.platforms?.youtube || 0),
       'SoundCloud: ' + (u.platforms?.soundcloud || 0),
       'Instagram: ' + (u.platforms?.instagram || 0),
-      '---'
+      '',
+      'LINK / DOWNLOAD HISTORY:'
     ].join(String.fromCharCode(10)));
-    lines.push('', 'Recent activity (latest 500 events):');
-    try {
-      const content = await fs.readFile(eventsFile, 'utf8');
-      for (const line of content.split(String.fromCharCode(10)).filter(Boolean).slice(-500)) {
-        try {
-          const e = JSON.parse(line);
-          lines.push([e.at, e.userId, e.type, e.platform || '-', e.status || '-', e.title || '-'].join(' | '));
-        } catch {}
+      const history = eventsByUser.get(String(u.id)) || [];
+      if (!history.length) lines.push('No detailed activity recorded.');
+      for (const e of history) {
+        const label = e.type === 'link' ? 'LINK SUBMITTED' : e.type === 'success' ? 'DOWNLOAD SUCCESS' : e.type === 'failure' ? 'DOWNLOAD FAILED' : e.type.toUpperCase();
+        lines.push('[' + e.at + '] ' + label + ' | Platform: ' + (e.platform || '-') + ' | Status: ' + (e.status || '-') + (e.quality ? ' | Quality: ' + e.quality : ''));
+        if (e.url) lines.push('Submitted URL: ' + e.url);
+        if (e.title) lines.push('Downloaded title: ' + e.title);
       }
-    } catch {}
+      lines.push('---');
+    lines.push('', 'Recent activity (latest 500 events):');
+    lines.push('Total recorded events: ' + events.length);
     return lines.join(String.fromCharCode(10)) + String.fromCharCode(10);
   }
   return { init, record, summary, listUsers, user, exportText };
