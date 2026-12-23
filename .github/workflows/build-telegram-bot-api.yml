@@ -1,11 +1,7 @@
 name: Build precompiled Telegram Bot API
 
+# Manual only: ordinary pushes to main must never publish/update a GitHub Release.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'scripts/setup-local-bot-api.sh'
-      - '.github/workflows/build-telegram-bot-api.yml'
   workflow_dispatch:
 
 permissions:
