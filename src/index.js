@@ -265,8 +265,8 @@ function adminKeyboard() {
     [Markup.button.callback('👥 آمار کاربران / Users','adm_users'), Markup.button.callback('🔌 API Providers','adm_providers')]
   ]);
 }
-bot.action('adm_users', async ctx => { if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; } await ctx.answerCbQuery(); return ctx.telegram.sendMessage(ctx.chat.id, 'برای آمار کامل از دستور /users و برای فایل گزارش از /report استفاده کن.'); });
-bot.action('adm_providers', async ctx => { if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; } await ctx.answerCbQuery(); return ctx.telegram.sendMessage(ctx.chat.id, 'برای مدیریت Providerها از /providers استفاده کن.'); });
+bot.action('adm_users', async ctx => { if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; } await ctx.answerCbQuery(); const s = await analytics.summary(); return ctx.reply('👥 آمار کاربران\\nکاربران: ' + s.users + '\\nلینک‌ها: ' + s.links + '\\nدانلودهای موفق: ' + s.success + '\\nناموفق: ' + s.failed + '\\nYouTube: ' + s.platforms.youtube + '\\nSoundCloud: ' + s.platforms.soundcloud + '\\nInstagram: ' + s.platforms.instagram + '\\n\\nگزارش کامل: /report'); });
+bot.action('adm_providers', async ctx => { if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; } await ctx.answerCbQuery(); const list = providerStore.list(); return ctx.reply('🔌 Providerها\\n' + (list.map(p => p.id + ' | ' + p.platform + ' | ' + (p.enabled ? 'فعال' : 'غیرفعال') + ' | ' + (p.adapter === 'pending' ? 'نیازمند Adapter' : 'آماده')).join('\\n') || 'Provider سفارشی ثبت نشده است.') + '\\nبرای افزودن: /provider_add'); });
 bot.command('users', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
   const s = await analytics.summary();
