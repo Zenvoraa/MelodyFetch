@@ -6,6 +6,7 @@ const path = require('node:path');
 const { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInstagram, getInstagramProfile, isInstagramProfileUrl, assertSupportedUrl } = require('./downloader');
 const { createAnalytics } = require('./analytics');
 const { createProviderStore } = require('./provider-store');
+const { createAdminAccess } = require('./admin-access');
 
 const token = process.env.BOT_TOKEN;
 if (!token) { console.error('BOT_TOKEN is missing.'); process.exit(1); }
@@ -27,7 +28,7 @@ const config = {
   maxFileSizeMb: Math.max(5, Math.min(1900, Number(process.env.MAX_DOWNLOAD_SIZE_MB || process.env.MAX_YOUTUBE_DOWNLOAD_MB || 1900))),
   maxDownloadSizeMb: Math.max(5, Math.min(1900, Number(process.env.MAX_DOWNLOAD_SIZE_MB || process.env.MAX_YOUTUBE_DOWNLOAD_MB || 1900)))
 };
-const admins = new Set((process.env.ADMIN_CHAT_IDS || '').split(',').map(x => x.trim()).filter(Boolean));
+const adminAccess = createAdminAccess(dataDir, process.env.ADMIN_CHAT_IDS || '');
 const bot = new Telegraf(token, { telegram: { apiRoot: process.env.TELEGRAM_API_ROOT || 'http://127.0.0.1:8081' } });
 const busy = new Set();
 const queuedChats = new Set();
@@ -67,7 +68,8 @@ async function loadSettings() {
     await saveSettings();
   }
 }
-const isAdmin = ctx => admins.has(String(ctx.chat && ctx.chat.id)) || admins.has(String(ctx.from && ctx.from.id));
+const isAdmin = ctx => adminAccess.isAdmin(ctx.chat && ctx.chat.id) || adminAccess.isAdmin(ctx.from && ctx.from.id);
+const isOwner = ctx => adminAccess.isOwner(ctx.from && ctx.from.id);
 const texts = {
   fa: { welcome:'سلام! 👋 به MelodyFetch خوش اومدی.\n\nفقط کافیه لینک ویدیو یا آهنگت رو همین‌جا بفرستی؛ ربات خودش تشخیص می‌ده لینک برای YouTube، SoundCloud یا Instagram هست.\n\n▶️ YouTube: کیفیت ویدیو رو انتخاب می‌کنی.\n☁️ SoundCloud: کیفیت MP3 رو انتخاب می‌کنی.\n📸 Instagram: لینک Reel یا Post رو بفرست تا مستقیم دریافتش کنی.\n\nنیازی به انتخاب پلتفرم یا زدن دکمه شروع دانلود نیست. هر بار فقط یک لینک بفرست و تا تحویل فایل صبر کن.', yt:'یوتیوب', sc:'ساندکلاد', ig:'اینستاگرام', send:'لینک رو همین‌جا بفرست؛ خودش تشخیص می‌دم.', quality:'🎬 کیفیت ویدیوی YouTube رو انتخاب کن:', audio:'چه فرمتی را می‌خواهی دانلود کنی؟', audioYes:'🎬 فقط فایل ویدیویی', audioNo:'🎵 فقط فایل صوتی', audioDone:'در حال آماده‌سازی فایل صوتی…', working:'در حال پردازش لینک مجاز شما…', bad:'لطفاً یک لینک معتبر از YouTube، SoundCloud یا Instagram بفرست.', fail:'پردازش انجام نشد:', busy:'یک درخواستت هنوز در حال پردازشه؛ کمی صبر کن.', done:'فایل آماده شد.', legal:'فقط محتوایی را دریافت کن که مالک آن هستی یا اجازه دانلودش را داری.', join:'برای استفاده از ربات، ابتدا در کانال‌های زیر عضو شو و سپس دکمه «بررسی عضویت» را بزن.', joined:'عضویت تأیید شد. حالا می‌توانی از ربات استفاده کنی.', notJoined:'هنوز عضویتت در همه کانال‌ها تأیید نشده. بعد از عضویت دوباره بررسی کن.' },
   en: { welcome:'Hi! 👋 Welcome to MelodyFetch.\n\nSimply send a video or music link here. The bot automatically detects whether it is from YouTube, SoundCloud, or Instagram.\n\n▶️ YouTube: choose the video quality.\n☁️ SoundCloud: choose MP3 bitrate.\n📸 Instagram: send a Reel or Post link for direct download.\n\nNo need to select a platform. Send one link at a time and wait for the file.', yt:'YouTube', sc:'SoundCloud', ig:'Instagram', send:'Send the link here; I will detect the platform automatically.', quality:'🎬 Choose YouTube video quality:', audio:'Which format would you like to download?', audioYes:'🎬 Video only', audioNo:'🎵 Audio only', audioDone:'Preparing the audio file…', working:'Processing your authorized link…', bad:'Please send a valid YouTube, SoundCloud, or Instagram URL.', fail:'Could not process:', busy:'You already have a job running. Please wait.', done:'Your file is ready.', legal:'Only download content you own or are authorized to download.', join:'Join all channels below, then tap “Check membership” to use the bot.', joined:'Membership verified. You can now use the bot.', notJoined:'Membership in all required channels has not been verified yet. Join and try again.' }
@@ -190,6 +192,34 @@ bot.command('cancel', ctx => {
   return ctx.reply('لغو شد. / Cancelled.');
 });
 bot.command('status', ctx => isAdmin(ctx) ? ctx.reply('MelodyFetch is online. / ربات فعال است.\nTelegram API: ' + (process.env.TELEGRAM_API_ROOT || 'official') + '\nMax file: ' + config.maxFileSizeMb + ' MB') : ctx.reply('Not authorized.'));
+bot.command('admins', ctx => {
+  if (!isOwner(ctx)) return ctx.reply('فقط مالک اصلی اجازه مدیریت ادمین‌ها را دارد.');
+  const ids = adminAccess.list();
+  const secondary = ids.filter(id => id !== adminAccess.ownerId);
+  return ctx.reply('👑 مالک اصلی: ' + (adminAccess.ownerId || 'تنظیم نشده') + '\n\n🛡 ادمین‌های فرعی:\n' + (secondary.length ? secondary.map((id, i) => (i + 1) + '. ' + id).join('\n') : 'ادمین فرعی ثبت نشده است.'));
+});
+bot.command('addadmin', async ctx => {
+  if (!isOwner(ctx)) return ctx.reply('⛔ فقط مالک اصلی می‌تواند ادمین اضافه کند.');
+  if (ctx.chat.type !== 'private') return ctx.reply('برای امنیت، مدیریت ادمین‌ها فقط در گفت‌وگوی خصوصی انجام می‌شود.');
+  const id = (ctx.message.text.split(/\s+/)[1] || '').trim();
+  if (!/^\d{4,20}$/.test(id)) return ctx.reply('فرمت صحیح: /addadmin <telegram_id>');
+  try {
+    const added = await adminAccess.add(id);
+    await configureBotCommandMenu();
+    return ctx.reply(added ? '✅ ادمین با موفقیت اضافه شد: ' + id : 'این کاربر از قبل ادمین است.');
+  } catch (error) { return ctx.reply('افزودن ادمین انجام نشد: ' + error.message); }
+});
+bot.command('removeadmin', async ctx => {
+  if (!isOwner(ctx)) return ctx.reply('⛔ فقط مالک اصلی می‌تواند ادمین حذف کند.');
+  if (ctx.chat.type !== 'private') return ctx.reply('برای امنیت، مدیریت ادمین‌ها فقط در گفت‌وگوی خصوصی انجام می‌شود.');
+  const id = (ctx.message.text.split(/\s+/)[1] || '').trim();
+  if (!/^\d{4,20}$/.test(id)) return ctx.reply('فرمت صحیح: /removeadmin <telegram_id>');
+  try {
+    const removed = await adminAccess.remove(id);
+    await configureBotCommandMenu();
+    return ctx.reply(removed ? '✅ دسترسی ادمین حذف شد: ' + id : 'این شناسه در فهرست ادمین‌ها نیست.');
+  } catch (error) { return ctx.reply('حذف ادمین انجام نشد: ' + error.message); }
+});
 bot.command('youtube_cookies', ctx => !isAdmin(ctx) ? ctx.reply('Not authorized.') : showYoutubeCookiePanel(ctx));
 bot.command('instagram_cookies', ctx => !isAdmin(ctx) ? ctx.reply('Not authorized.') : showInstagramCookiePanel(ctx));
 
@@ -277,7 +307,7 @@ bot.command('admin', ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
   return ctx.reply('Admin panel / پنل مدیریت\nForce join: ' + (settings.forceJoinEnabled ? 'ENABLED' : 'DISABLED') +
     '\nChannels: ' + settings.channels.length +
-    '\n\nCommands:\n/addchannel @channelusername\n/removechannel @channelusername\n/channels\n/forcejoin_on\n/forcejoin_off', adminKeyboard());
+    '\n\nCommands:\n/admins\n/addadmin <telegram_id> (owner only)\n/removeadmin <telegram_id> (owner only)\n/addchannel @channelusername\n/removechannel @channelusername\n/channels\n/forcejoin_on\n/forcejoin_off', adminKeyboard());
 });
 bot.command('forcejoin_on', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
@@ -651,9 +681,11 @@ async function configureBotCommandMenu() {
     { command: 'language', description: 'Change bot language' },
     { command: 'cancel', description: 'Cancel the current request' }
   ], { scope: { type: 'all_private_chats' }, language_code: 'en' });
-  for (const adminId of admins) {
-    await bot.telegram.setMyCommands(adminBotCommands, { scope: { type: 'chat', chat_id: Number(adminId) }, language_code: 'fa' });
-    await bot.telegram.setMyCommands([
+  for (const adminId of adminAccess.list()) {
+    const ownerCommandsFa = [{ command: 'admins', description: 'فهرست ادمین‌ها' }, { command: 'addadmin', description: 'افزودن ادمین (مالک اصلی)' }, { command: 'removeadmin', description: 'حذف ادمین (مالک اصلی)' }];
+    const ownerCommandsEn = [{ command: 'admins', description: 'List bot admins' }, { command: 'addadmin', description: 'Add an admin (owner only)' }, { command: 'removeadmin', description: 'Remove an admin (owner only)' }];
+    const commandsFa = adminAccess.isOwner(adminId) ? [...adminBotCommands, ...ownerCommandsFa] : adminBotCommands;
+    const commandsEn = [
       { command: 'start', description: 'Start and show the main menu' },
       { command: 'language', description: 'Change bot language' },
       { command: 'cancel', description: 'Cancel the current request' },
@@ -673,11 +705,14 @@ async function configureBotCommandMenu() {
       { command: 'removechannel', description: 'Remove a required channel' },
       { command: 'youtube_cookies', description: 'Manage YouTube cookies' },
       { command: 'instagram_cookies', description: 'Manage Instagram session' }
-    ], { scope: { type: 'chat', chat_id: Number(adminId) }, language_code: 'en' });
+    ];
+    if (adminAccess.isOwner(adminId)) commandsEn.push(...ownerCommandsEn);
+    await bot.telegram.setMyCommands(commandsFa, { scope: { type: 'chat', chat_id: Number(adminId) }, language_code: 'fa' });
+    await bot.telegram.setMyCommands(commandsEn, { scope: { type: 'chat', chat_id: Number(adminId) }, language_code: 'en' });
   }
   await bot.telegram.setChatMenuButton({ menu_button: { type: 'commands' } });
 }
-Promise.all([loadSettings(), analytics.init(), providerStore.init()]).then(() => configureBotCommandMenu().then(() => bot.launch()).then(() => console.log('MelodyFetch is running.'))).catch(error => {
+Promise.all([loadSettings(), analytics.init(), providerStore.init(), adminAccess.init()]).then(() => configureBotCommandMenu().then(() => bot.launch()).then(() => console.log('MelodyFetch is running.'))).catch(error => {
   console.error('Could not initialize bot settings:',error); process.exit(1);
 });
 process.once('SIGINT',() => bot.stop('SIGINT'));
