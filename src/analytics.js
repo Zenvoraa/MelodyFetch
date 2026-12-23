@@ -41,6 +41,16 @@ function createAnalytics(dataDir) {
       const event = { at: now, userId: id, type, platform: details.platform || null, status: details.status || null, title: details.title ? String(details.title).slice(0, 160) : null };
       await fs.appendFile(eventsFile, JSON.stringify(event) + '\n', { mode: 0o600 });
       await fs.chmod(eventsFile, 0o600).catch(() => {});
+      try {
+        const stat = await fs.stat(eventsFile);
+        if (stat.size > 5 * 1024 * 1024) {
+          const recent = (await fs.readFile(eventsFile, 'utf8')).split('\\n').filter(Boolean).slice(-5000);
+          const tmp = eventsFile + '.tmp';
+          await fs.writeFile(tmp, recent.join('\\n') + '\\n', { mode: 0o600 });
+          await fs.chmod(tmp, 0o600);
+          await fs.rename(tmp, eventsFile);
+        }
+      } catch (e) { if (e.code !== 'ENOENT') throw e; }
     });
   }
   async function summary() {
