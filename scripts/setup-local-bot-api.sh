@@ -18,6 +18,8 @@ die(){ printf '\n[MelodyFetch][FAIL] %s\n' "$*" >&2; exit 1; }
 
 [[ $EUID -eq 0 ]] || die "Run as root."
 [[ -f "$ENV_FILE" ]] || die "Missing $ENV_FILE."
+# systemd runs this service as melodyfetch; ensure it can traverse APP_DIR.
+chmod 755 "$APP_DIR"
 command -v curl >/dev/null || die "curl is required."
 command -v tar >/dev/null || die "tar is required."
 command -v sha256sum >/dev/null || die "sha256sum is required."
