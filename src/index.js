@@ -44,7 +44,7 @@ const pendingCookieUpload = new Set();
 const pendingInstagramCookieUpload = new Set();
 const maxConcurrentJobs = Math.max(1, Math.min(5, Number(process.env.MAX_CONCURRENT_JOBS || 1)));
 const maxQueuedJobs = Math.max(1, Math.min(100, Number(process.env.MAX_QUEUED_JOBS || 20)));
-const lang = new Map(), platform = new Map(), pendingUrl = new Map(), quality = new Map(), audioChoice = new Map(), soundCloudQuality = new Map();
+const lang = new Map(), pendingUrl = new Map(), quality = new Map(), audioChoice = new Map(), soundCloudQuality = new Map();
 let settings = { forceJoinEnabled: false, channels: [], youtubeCookiesEnabled: false, youtubeCookiesUpdatedAt: null };
 let settingsWrite = Promise.resolve();
 
@@ -428,10 +428,10 @@ bot.on('document', async ctx => {
 
 bot.action('fj_check', async ctx => {
   await ctx.answerCbQuery();
-  if (await checkAccess(ctx)) return ctx.reply(t(ctx).joined, menu(ctx));
+  if (await checkAccess(ctx)) return ctx.reply(t(ctx).joined + '\n\n' + t(ctx).welcome);
   await ctx.reply(t(ctx).notJoined); return showJoinPrompt(ctx);
 });
-bot.action(/^l_(fa|en)$/, async ctx => { lang.set(ctx.chat.id,ctx.match[1]); await ctx.answerCbQuery(); return ctx.reply(t(ctx).welcome,menu(ctx)); });
+bot.action(/^l_(fa|en)$/, async ctx => { lang.set(ctx.chat.id,ctx.match[1]); await ctx.answerCbQuery(); return ctx.reply(t(ctx).welcome); });
 
 bot.action(/^a_audio$/, async ctx => {
   audioChoice.set(ctx.chat.id,true);
