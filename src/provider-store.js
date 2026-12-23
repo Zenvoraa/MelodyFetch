@@ -40,10 +40,19 @@ function createProviderStore(dataDir) {
   function validEndpoint(value) {
     let u; try { u=new URL(value); } catch { return false; }
     if (u.protocol!=='https:' || u.username || u.password) return false;
-    const h=u.hostname.toLowerCase().replace(/^\\[|\\]$/g,'');
-    if (h==='localhost' || h.endsWith('.localhost') || h.endsWith('.local')) return false;
-    if (net.isIP(h) === 4 && (/^(127|10|0)\\./.test(h) || /^192\\.168\\./.test(h) || /^169\\.254\\./.test(h) || /^172\\.(1[6-9]|2\\d|3[01])\\./.test(h))) return false;
-    if (net.isIP(h) === 6 && (h==='::1' || h==='::' || /^f[cd]/i.test(h) || /^fe[89ab]/i.test(h))) return false;
+    let h = u.hostname.toLowerCase();
+    if (h.startsWith('[') && h.endsWith(']')) h = h.slice(1, -1);
+    if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local')) return false;
+    const ipVersion = net.isIP(h);
+    if (ipVersion === 4) {
+      const octets = h.split('.').map(Number);
+      if (octets[0] === 0 || octets[0] === 10 || octets[0] === 127 ||
+          (octets[0] === 169 && octets[1] === 254) ||
+          (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31) ||
+          (octets[0] === 192 && octets[1] === 168)) return false;
+    }
+    if (ipVersion === 6 && (h === '::' || h === '::1' || h.startsWith('fc') || h.startsWith('fd') ||
+        h.startsWith('fe8') || h.startsWith('fe9') || h.startsWith('fea') || h.startsWith('feb'))) return false;
     return true;
   }
   async function add({id,platform,name,endpoint,apiKey}) {
