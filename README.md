@@ -435,3 +435,24 @@ sudo nano /opt/melodyfetch/.env
 ## مجوز
 
 پیش از بازنشر یا استفادهٔ مجدد از این پروژه، مجوز متن‌باز مناسب را به مخزن اضافه کنید.
+
+
+## Admin analytics and future API providers
+
+### User reports (admin only)
+
+- `/users` — aggregate users, link counts, successful/failed downloads and platform totals.
+- `/user <telegram_id>` — activity summary for one Telegram user.
+- `/report` — sends a UTF-8 TXT report with registered users and the latest activity events.
+
+User and activity data are stored under `data/` with restrictive file permissions. Activity events are capped at approximately 5 MB (the latest 5,000 events are retained); aggregate user counters remain available. Existing settings and Telegram file-cache data are not migrated or deleted.
+
+### Registering a future API provider
+
+- `/providers` — list registered provider metadata.
+- `/provider_add <youtube|soundcloud|instagram> <id> <name> <https_endpoint>` — start registration in the admin's private chat, then send the API key when prompted.
+- `/provider_enable <id>` — intentionally refuses activation until an adapter for that API has been implemented and tested.
+
+API keys are encrypted at rest using AES-256-GCM. The encryption key is generated locally in `data/provider-master.key` and protected with mode 0600. Back up this key securely with the encrypted provider registry; losing it makes stored provider secrets unrecoverable. Do not commit `data/` or share API keys in public chats. The bot attempts to delete the incoming API-key message after receipt, but Telegram may retain message data on its infrastructure.
+
+**Important:** registering a provider stores its metadata and encrypted key; it does not magically make an arbitrary API compatible. A small platform-specific adapter must map that provider's authentication, response format, media URL, and errors into MelodyFetch's existing download result contract before it can be enabled. The existing yt-dlp / Instagram engines remain the active defaults.
