@@ -44,6 +44,7 @@ test('provider store encrypts API keys and never exposes them in listings', asyn
   assert.equal(JSON.stringify(listed).includes('secret-key-value'), false);
   const stored = await fs.readFile(path.join(dir, 'providers.json'), 'utf8');
   assert.equal(stored.includes('secret-key-value'), false);
+  assert.equal(p.getSecret('my-api'), 'secret-key-value');
   assert.ok((await fs.stat(path.join(dir, 'provider-master.key'))).mode & 0o400);
 });
 
@@ -52,6 +53,8 @@ test('provider store rejects insecure endpoints and refuses enabling unimplement
   const p = createProviderStore(dir);
   await p.init();
   await assert.rejects(() => p.add({ id:'bad-api', platform:'youtube', name:'Bad', endpoint:'http://api.example.com', apiKey:'x' }));
+  await assert.rejects(() => p.add({ id:'private-api', platform:'youtube', name:'Private', endpoint:'https://127.0.0.1/api', apiKey:'x' }));
+  await assert.rejects(() => p.add({ id:'private-v6', platform:'youtube', name:'Private IPv6', endpoint:'https://[::1]/api', apiKey:'x' }));
   await p.add({ id:'good-api', platform:'youtube', name:'Good', endpoint:'https://api.example.com', apiKey:'x' });
   await assert.rejects(() => p.setEnabled('good-api', true), /Adapter/);
 });
