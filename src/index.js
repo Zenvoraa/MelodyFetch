@@ -13,7 +13,6 @@ if (!token) { console.error('BOT_TOKEN is missing.'); process.exit(1); }
 const appDir = path.resolve(__dirname, '..');
 const dataDir = path.join(appDir, 'data');
 const settingsFile = path.join(dataDir, 'settings.json');
-const fileCachePath = path.join(dataDir, 'file-cache.json');
 const analytics = createAnalytics(dataDir);
 const providerStore = createProviderStore(dataDir);
 const providerKeyPending = new Map();
@@ -196,62 +195,6 @@ bot.command('cancel', ctx => {
   return ctx.reply('لغو شد. / Cancelled.');
 });
 bot.command('status', ctx => isAdmin(ctx) ? ctx.reply('MelodyFetch is online. / ربات فعال است.\nTelegram API: ' + (process.env.TELEGRAM_API_ROOT || 'official') + '\nMax file: ' + config.maxFileSizeMb + ' MB') : ctx.reply('Not authorized.'));
-let fileCacheWrite = Promise.resolve();
-async function saveUploadedFileRecord(chatId, sentMessage, filename, size, platformName) {
-  const media = sentMessage.document || sentMessage.video || sentMessage.audio || sentMessage.photo?.at(-1);
-  if (!media?.file_id) throw new Error('Telegram upload succeeded but file_id was not returned.');
-  const mediaType = sentMessage.video ? 'video' : sentMessage.audio ? 'audio' : sentMessage.photo ? 'photo' : 'document';
-  const record = {
-    id: crypto.randomBytes(4).toString('hex'),
-    chatId: String(chatId),
-    fileId: media.file_id,
-    fileUniqueId: media.file_unique_id || null,
-    mediaType,
-    filename: String(filename).slice(0, 180),
-    size: Number(size) || 0,
-    platform: platformName,
-    createdAt: new Date().toISOString()
-  };
-  fileCacheWrite = fileCacheWrite.catch(() => {}).then(async () => {
-    await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
-    let cache = [];
-    try { cache = JSON.parse(await fs.readFile(fileCachePath, 'utf8')); if (!Array.isArray(cache)) cache = []; } catch {}
-    cache.push(record);
-    cache = cache.slice(-2000);
-    const temp = fileCachePath + '.' + record.id + '.tmp';
-    await fs.writeFile(temp, JSON.stringify(cache, null, 2) + '\n', { mode: 0o600 });
-    await fs.chmod(temp, 0o600);
-    await fs.rename(temp, fileCachePath);
-  });
-  await fileCacheWrite;
-  return record;
-}
-
- bot.command('myfiles', async ctx => {
-  let cache = [];
-  try { cache = JSON.parse(await fs.readFile(fileCachePath, 'utf8')); } catch {}
-  const mine = (Array.isArray(cache) ? cache : []).filter(item => item.chatId === String(ctx.chat.id) && Boolean(item.fileId)).slice(-10).reverse();
-  if (!mine.length) return ctx.reply('هنوز فایلی در آرشیو تلگرام شما ثبت نشده است. / No saved files yet.');
-  const rows = mine.map(item => [Markup.button.callback('📎 ' + item.filename.slice(0, 45), 'file_' + item.id)]);
-  return ctx.reply('فایل‌های ذخیره‌شده روی تلگرام / Your Telegram files:', Markup.inlineKeyboard(rows));
-});
-bot.action(/^file_([a-f0-9]{8})$/, async ctx => {
-  await ctx.answerCbQuery();
-  let cache = [];
-  try { cache = JSON.parse(await fs.readFile(fileCachePath, 'utf8')); } catch {}
-  const item = (Array.isArray(cache) ? cache : []).find(entry => entry.id === ctx.match[1] && entry.chatId === String(ctx.chat.id));
-  if (!item) return ctx.reply('این فایل در آرشیو پیدا نشد. / File not found.');
-  try {
-    if (!item.fileId) return ctx.reply('این فایل قدیمی دیگر در دسترس نیست. / This legacy file is unavailable.');
-    if (item.mediaType === 'video') await ctx.replyWithVideo(item.fileId, { caption: '🎬 ' + item.filename, supports_streaming: true });
-    else if (item.mediaType === 'audio') await ctx.replyWithAudio(item.fileId, { caption: '🎵 ' + item.filename });
-    else if (item.mediaType === 'photo') await ctx.replyWithPhoto(item.fileId, { caption: '📸 ' + item.filename });
-    else await ctx.replyWithDocument(item.fileId, { caption: '📎 ' + item.filename });
-  } catch (error) {
-    console.error('Cached Telegram file resend failed:', error.message);
-    return ctx.reply('ارسال مجدد فایل انجام نشد؛ ممکن است شناسه فایل دیگر معتبر نباشد. / Could not resend this file.');
-  }
-});
 bot.command('youtube_cookies', ctx => !isAdmin(ctx) ? ctx.reply('Not authorized.') : showYoutubeCookiePanel(ctx));
 bot.command('instagram_cookies', ctx => !isAdmin(ctx) ? ctx.reply('Not authorized.') : showInstagramCookiePanel(ctx));
 
@@ -531,7 +474,6 @@ async function uploadAndRemember(ctx, file, title, platformName, qualityValue) {
   } else {
     sent = await ctx.replyWithDocument({ source: file, filename }, { caption, parse_mode: 'HTML' });
   }
-  await saveUploadedFileRecord(ctx.chat.id, sent, filename, stat.size, platformName);
   return sent;
 }
 
@@ -577,6 +519,7 @@ async function processLink(ctx,url) {
     safe = assertSupportedUrl(url);
     const host = new URL(safe).hostname.replace(/^www\./,'');
     isYt = ['youtube.com','m.youtube.com','youtu.be','music.youtube.com'].includes(host);
+    var isSc = ['soundcloud.com','m.soundcloud.com','on.soundcloud.com'].includes(host);
     var isIg = ['instagram.com','m.instagram.com'].includes(host);
   } catch { return ctx.reply(t(ctx).bad); }
   if (isIg && isInstagramProfileUrl(safe)) {
@@ -634,7 +577,6 @@ async function processLink(ctx,url) {
       await uploadAndRemember(ctx, mediaFiles[i], itemTitle, platformName, quality.get(ctx.chat.id));
       await analytics.record(ctx, 'success', { platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud', title: itemTitle });
     }
-    await ctx.reply('✅ آماده‌سازی و تحویل فایل‌ها انجام شد. برای دیدن فایل‌های قبلی از /myfiles استفاده کن.');
   } catch (e) { await analytics.record(ctx, 'failure', { platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud' }).catch(() => {}); await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
   finally {
     if (result) await result.cleanup().catch(() => {});
