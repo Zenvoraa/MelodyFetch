@@ -2,7 +2,6 @@ require('dotenv').config();
 const { Telegraf, Markup } = require('telegraf');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
-const crypto = require('node:crypto');
 const path = require('node:path');
 const { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInstagram, getInstagramProfile, isInstagramProfileUrl, assertSupportedUrl } = require('./downloader');
 const { createAnalytics } = require('./analytics');
@@ -454,7 +453,7 @@ bot.action(/^scq_(128|320)$/, async ctx => {
   return processLink(ctx,pendingUrl.get(ctx.chat.id));
 });
 
-async function uploadAndRemember(ctx, file, title, platformName, qualityValue) {
+async function uploadMedia(ctx, file, title, platformName, qualityValue) {
   const stat = await fs.stat(file);
   if (stat.size > config.maxFileSizeMb * 1024 * 1024) {
     throw new Error('حجم فایل از سقف تنظیم‌شده ' + config.maxFileSizeMb + ' مگابایت بیشتر است. / File exceeds configured upload size.');
@@ -572,7 +571,7 @@ async function processLink(ctx,url) {
     const platformName = isYt ? (audioChoice.get(ctx.chat.id) === true ? 'YouTube Audio' : 'YouTube Video') : (isIg ? 'Instagram' : 'SoundCloud');
     for (let i = 0; i < mediaFiles.length; i++) {
       const itemTitle = i === 0 ? (result.title || 'Media') : ((result.title || platformName) + ' (' + (i + 1) + '/' + mediaFiles.length + ')');
-      await uploadAndRemember(ctx, mediaFiles[i], itemTitle, platformName, quality.get(ctx.chat.id));
+      await uploadMedia(ctx, mediaFiles[i], itemTitle, platformName, quality.get(ctx.chat.id));
       await analytics.record(ctx, 'success', { platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud', title: itemTitle });
     }
   } catch (e) { await analytics.record(ctx, 'failure', { platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud' }).catch(() => {}); await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
