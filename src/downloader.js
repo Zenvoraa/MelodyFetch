@@ -42,7 +42,6 @@ function buildYouTubeArgs(url, quality, config, output) {
     '--restrict-filenames',
     '--js-runtimes', 'node',
     '--remote-components', 'ejs:github',
-    '--extractor-args', 'youtube:player-client=mweb,web_safari',
     '--max-filesize', `${config.maxDownloadSizeMb || 2048}M`,
     '-f', `bestvideo[height<=${height}]+bestaudio/best[height<=${height}]/best`,
     '--merge-output-format', 'mp4',
@@ -62,7 +61,8 @@ function isYouTubeAuthError(error) {
 function getYouTubeErrorMessage(error, hasCookies) {
   const detail = String(error && error.message || error || '');
   if (isYouTubeAuthError(detail)) {
-    return 'YouTube درخواست دانلود را به دلیل محدودیت دسترسی، IP سرور یا نیاز به ورود رد کرده است. کوکی منقضی‌شده علت قطعی نیست و PO Token هم این محدودیت را همیشه برطرف نمی‌کند. بعداً دوباره امتحان کنید یا از شبکه/اتصال مجاز دیگری استفاده کنید.';
+    const safeDetail = detail.replace(/\\x1b\\[[0-9;]*m/g, '').slice(-900);
+    return 'YouTube درخواست را به دلیل احراز هویت یا محدودیت دسترسی رد کرده است. جزئیات واقعی yt-dlp: ' + safeDetail;
   }
   if (hasCookies && /could not find.*cookie|error reading.*cookie|failed to load.*cookie|cookie file/i.test(detail)) {
     return 'فایل کوکی اختیاری YouTube پیدا نشد یا قابل خواندن نیست؛ دانلود بدون کوکی هم امتحان شد اما موفق نبود.';
@@ -80,21 +80,12 @@ async function downloadYouTube(url, quality, config) {
   const args = buildYouTubeArgs(safeUrl, quality, config, output);
 
   // PO Tokens are provided automatically by the local bgutil provider when installed.
-  // Cookies are disabled by default; if explicitly enabled and rejected, retry once without them.
+  // Keep the original yt-dlp error: retrying without cookies can hide the real cause.
   let processResult;
   try {
     processResult = await run(config.ytdlpPath, args, 600000);
   } catch (error) {
-    if (config.youtubeUseCookies === true && config.youtubeCookiesPath && isYouTubeAuthError(error)) {
-      const fallbackConfig = { ...config, youtubeUseCookies: false, youtubeCookiesPath: '' };
-      try {
-        processResult = await run(config.ytdlpPath, buildYouTubeArgs(safeUrl, quality, fallbackConfig, output), 600000);
-      } catch (fallbackError) {
-        throw new Error(getYouTubeErrorMessage(fallbackError, false));
-      }
-    } else {
-      throw new Error(getYouTubeErrorMessage(error, false));
-    }
+    throw new Error(getYouTubeErrorMessage(error, config.youtubeUseCookies === true));
   }
 
   const candidates = (await fs.readdir(dir)).filter(n => n.startsWith(id + '.') && !n.endsWith('.part'));
@@ -119,7 +110,7 @@ async function downloadYouTubeAudio(url, config) {
   await fs.mkdir(dir, { recursive: true, mode: 0o700 });
   const id = crypto.randomUUID();
   const output = path.join(dir, id + '.%(ext)s');
-  const args = ['--no-playlist','--no-warnings','--restrict-filenames','--js-runtimes','node','--remote-components','ejs:github','--extractor-args','youtube:player-client=mweb,web_safari','-f','bestaudio/best','--print','after_move:%(title)s','-o',output];
+  const args = ['--no-playlist','--no-warnings','--restrict-filenames','--js-runtimes','node','--remote-components','ejs:github','-f','bestaudio/best','--print','after_move:%(title)s','-o',output];
   if (config.youtubeUseCookies === true && config.youtubeCookiesPath) args.push('--cookies',config.youtubeCookiesPath);
   args.push(safeUrl);
 
