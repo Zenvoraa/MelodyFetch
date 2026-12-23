@@ -181,7 +181,7 @@ function buildSoundCloudArgs(url, config, output) {
   return ['--no-playlist','--no-warnings','--restrict-filenames','--max-filesize',String(config.maxDownloadSizeMb || config.maxFileSizeMb || 1900)+'M','-f','bestaudio/best','--print','after_move:%(title)s','-o',output,safeUrl];
 }
 
-async function downloadSoundCloud(url, config) {
+async function downloadSoundCloud(url, config, bitrate = 320) {
   const safeUrl = assertSupportedUrl(url);
   const dir = path.resolve(config.downloadDir);
   await fs.mkdir(dir, { recursive: true, mode: 0o700 });
@@ -200,14 +200,24 @@ async function downloadSoundCloud(url, config) {
   }
   const candidates = (await fs.readdir(dir)).filter(n => n.startsWith(id + '.') && !n.endsWith('.part'));
   if (!candidates.length) throw new Error('SoundCloud download completed but no output file was found.');
-  const file = path.join(dir, candidates[0]);
+  const sourceFile = path.join(dir, candidates[0]);
+  const selectedBitrate = Number(bitrate) === 128 ? 128 : 320;
+  const file = path.join(dir, id + '-' + selectedBitrate + 'kbps.mp3');
+  try {
+    await run(config.ffmpegPath || 'ffmpeg', ['-y','-i',sourceFile,'-vn','-codec:a','libmp3lame','-b:a',selectedBitrate + 'k','-map_metadata','0',file], 600000);
+  } catch (error) {
+    await fs.rm(sourceFile,{force:true});
+    await fs.rm(file,{force:true});
+    throw new Error('تبدیل فایل SoundCloud به MP3 با کیفیت انتخابی انجام نشد: ' + String(error.message || error).slice(-700));
+  }
+  await fs.rm(sourceFile,{force:true});
   const stat = await fs.stat(file);
   if (stat.size > (config.maxDownloadSizeMb || config.maxFileSizeMb || 1900) * 1024 * 1024) {
     await fs.rm(file, { force: true });
     throw new Error('File exceeds configured Telegram Local Bot API limit (' + (config.maxDownloadSizeMb || config.maxFileSizeMb || 1900) + ' MB).');
   }
-  const title = processResult.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1) || path.basename(file, path.extname(file));
-  const caption = '🎵 ' + title.slice(0, 700) + '\n☁️ SoundCloud\n📦 حجم فایل: ' + formatFileSize(stat.size);
+  const title = processResult.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1) || path.basename(sourceFile, path.extname(sourceFile));
+  const caption = '🎵 ' + title.slice(0, 700) + '\n☁️ SoundCloud | MP3 ' + selectedBitrate + ' kbps\n📦 حجم فایل: ' + formatFileSize(stat.size);
   return { file, title, caption, cleanup: () => fs.rm(file, { force: true }) };
 }
 
