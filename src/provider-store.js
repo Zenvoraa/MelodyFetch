@@ -40,8 +40,10 @@ function createProviderStore(dataDir) {
   function validEndpoint(value) {
     let u; try { u=new URL(value); } catch { return false; }
     if (u.protocol!=='https:' || u.username || u.password) return false;
-    const h=u.hostname.toLowerCase();
-    if (h==='localhost' || h.endsWith('.localhost') || h.endsWith('.local') || /^127\.|^10\.|^192\.168\.|^169\.254\.|^172\.(1[6-9]|2\d|3[01])\./.test(h) || h==='::1' || h==='0.0.0.0') return false;
+    const h=u.hostname.toLowerCase().replace(/^\\[|\\]$/g,'');
+    if (h==='localhost' || h.endsWith('.localhost') || h.endsWith('.local')) return false;
+    if (net.isIP(h) === 4 && (/^(127|10|0)\\./.test(h) || /^192\\.168\\./.test(h) || /^169\\.254\\./.test(h) || /^172\\.(1[6-9]|2\\d|3[01])\\./.test(h))) return false;
+    if (net.isIP(h) === 6 && (h==='::1' || h==='::' || /^f[cd]/i.test(h) || /^fe[89ab]/i.test(h))) return false;
     return true;
   }
   async function add({id,platform,name,endpoint,apiKey}) {
