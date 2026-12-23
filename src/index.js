@@ -5,6 +5,8 @@ const fsSync = require('node:fs');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInstagram, getInstagramProfile, isInstagramProfileUrl, assertSupportedUrl } = require('./downloader');
+const { createAnalytics } = require('./analytics');
+const { createProviderStore } = require('./provider-store');
 
 const token = process.env.BOT_TOKEN;
 if (!token) { console.error('BOT_TOKEN is missing.'); process.exit(1); }
@@ -12,6 +14,9 @@ const appDir = path.resolve(__dirname, '..');
 const dataDir = path.join(appDir, 'data');
 const settingsFile = path.join(dataDir, 'settings.json');
 const fileCachePath = path.join(dataDir, 'file-cache.json');
+const analytics = createAnalytics(dataDir);
+const providerStore = createProviderStore(dataDir);
+const providerKeyPending = new Map();
 const config = {
   downloadDir: path.resolve(process.env.DOWNLOAD_DIR || './downloads'),
   ytdlpPath: process.env.YTDLP_PATH || path.resolve(process.platform === 'win32' ? '.venv/Scripts/yt-dlp.exe' : '.venv/bin/yt-dlp'),
@@ -174,6 +179,7 @@ bot.use(async (ctx, next) => {
 });
 
 bot.start(async ctx => {
+  await analytics.record(ctx, 'start');
   lang.set(ctx.chat.id, process.env.DEFAULT_LANGUAGE === 'en' ? 'en' : 'fa');
   if (!(await checkAccess(ctx))) return showJoinPrompt(ctx);
   return ctx.reply(t(ctx).welcome + '\n' + t(ctx).legal, menu(ctx));
@@ -258,6 +264,67 @@ function adminKeyboard() {
     [Markup.button.callback('📸 مدیریت Session اینستاگرام','adm_ic')]
   ]);
 }
+bot.command('users', async ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
+  const s = await analytics.summary();
+  return ctx.reply('👥 آمار کاربران MelodyFetch\\n\\n' +
+    '👤 کاربران ثبت‌شده: ' + s.users + '\\n' +
+    '🔗 لینک‌های دریافت‌شده: ' + s.links + '\\n' +
+    '✅ دانلودهای موفق: ' + s.success + '\\n' +
+    '❌ دانلودهای ناموفق: ' + s.failed + '\\n\\n' +
+    '▶️ YouTube: ' + s.platforms.youtube + '\\n' +
+    '☁️ SoundCloud: ' + s.platforms.soundcloud + '\\n' +
+    '📸 Instagram: ' + s.platforms.instagram + '\\n\\n' +
+    'برای جزئیات: /user <telegram_id>\\nبرای فایل کامل: /report');
+});
+bot.command('user', async ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
+  const id = (ctx.message.text.split(/\\s+/)[1] || '').trim();
+  if (!/^\\d{4,20}$/.test(id)) return ctx.reply('فرمت: /user <telegram_id>');
+  const u = await analytics.user(id);
+  if (!u) return ctx.reply('کاربری با این شناسه در آمار پیدا نشد.');
+  return ctx.reply(['👤 کاربر: ' + u.id, 'نام: ' + [u.firstName,u.lastName].filter(Boolean).join(' '),
+    'Username: ' + (u.username ? '@'+u.username : '-'), 'عضویت: ' + u.firstSeenAt, 'آخرین فعالیت: ' + u.lastSeenAt,
+    'کل لینک‌ها: ' + u.totalLinks, 'دانلود موفق: ' + u.downloadsSucceeded, 'ناموفق: ' + u.downloadsFailed,
+    'YouTube: ' + (u.platforms?.youtube||0), 'SoundCloud: ' + (u.platforms?.soundcloud||0), 'Instagram: ' + (u.platforms?.instagram||0)].join('\\n'));
+});
+bot.command('report', async ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
+  const report = await analytics.exportText();
+  const filename = 'melodyfetch-report-' + new Date().toISOString().slice(0,10) + '.txt';
+  return ctx.replyWithDocument({ source: Buffer.from(report, 'utf8'), filename }, { caption: '📄 گزارش کاربران و تاریخچه فعالیت MelodyFetch' });
+});
+bot.command('providers', async ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
+  const list = providerStore.list();
+  const lines = list.map(p => '• ' + p.id + ' | ' + p.platform + ' | ' + p.name + ' | ' + (p.enabled ? 'فعال' : 'غیرفعال') + ' | ' + (p.adapter === 'pending' ? 'نیازمند Adapter' : 'آماده')).join('\\n');
+  return ctx.reply('🔌 Providerهای ثبت‌شده\\n\\n' + (lines || 'هنوز Provider سفارشی ثبت نشده است.') +
+    '\\n\\nبرای افزودن: /provider_add <youtube|soundcloud|instagram> <id> <name> <https_endpoint>\\nکلید API را بعد از درخواست، فقط در همین چت خصوصی ارسال کن.');
+});
+bot.command('provider_add', async ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
+  if (ctx.chat.type !== 'private') return ctx.reply('برای امنیت، ثبت API فقط در چت خصوصی مدیر انجام می‌شود.');
+  const parts = ctx.message.text.trim().split(/\\s+/);
+  if (parts.length < 5) return ctx.reply('فرمت: /provider_add <youtube|soundcloud|instagram> <id> <name> <https_endpoint>');
+  const [, platform, id, name, endpoint] = parts;
+  try {
+    const u = new URL(endpoint);
+    if (u.protocol !== 'https:' || u.username || u.password) throw new Error('Endpoint باید HTTPS باشد.');
+    providerKeyPending.set(String(ctx.from.id), { platform, id, name, endpoint });
+    return ctx.reply('حالا API Key را در همین گفت‌وگوی خصوصی بفرست. کلید به‌صورت رمزنگاری‌شده ذخیره می‌شود و در گزارش‌ها نمایش داده نمی‌شود. برای لغو /cancel_provider');
+  } catch (e) { return ctx.reply('اطلاعات Provider معتبر نیست: ' + e.message); }
+});
+bot.command('cancel_provider', ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
+  providerKeyPending.delete(String(ctx.from.id));
+  return ctx.reply('ثبت Provider لغو شد.');
+});
+bot.command('provider_enable', async ctx => {
+  if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
+  const id = (ctx.message.text.split(/\\s+/)[1] || '').trim();
+  try { await providerStore.setEnabled(id, true); return ctx.reply('Provider فعال شد.'); }
+  catch (e) { return ctx.reply('فعال‌سازی انجام نشد: ' + e.message); }
+});
 bot.command('admin', ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
   return ctx.reply('Admin panel / پنل مدیریت\nForce join: ' + (settings.forceJoinEnabled ? 'ENABLED' : 'DISABLED') +
@@ -547,6 +614,7 @@ async function processLink(ctx,url) {
       const itemTitle = i === 0 ? (result.title || 'Media') : ((result.title || platformName) + ' (' + (i + 1) + '/' + mediaFiles.length + ')');
       await uploadAndRemember(ctx, mediaFiles[i], itemTitle, platformName, quality.get(ctx.chat.id));
     }
+    await analytics.record(ctx, 'success', { platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud', title: result.title });
     await ctx.reply('✅ آماده‌سازی و تحویل فایل‌ها انجام شد. برای دیدن فایل‌های قبلی از /myfiles استفاده کن.');
   } catch (e) { await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
   finally {
@@ -557,6 +625,14 @@ async function processLink(ctx,url) {
 }
 bot.on('text', async ctx => {
   const value = ctx.message.text.trim();
+  const pendingProvider = providerKeyPending.get(String(ctx.from.id));
+  if (pendingProvider && ctx.chat.type === 'private' && !value.startsWith('/')) {
+    providerKeyPending.delete(String(ctx.from.id));
+    try {
+      await providerStore.add({ ...pendingProvider, apiKey: value });
+      return ctx.reply('✅ Provider ثبت شد و کلید API به‌صورت رمزنگاری‌شده ذخیره شد.\\n⚠️ این Provider فعلاً در حالت ثبت‌شده/غیرفعال است؛ برای استفاده واقعی باید Adapter مخصوص API نوشته و تست شود. کلید را دوباره ارسال نکن.');
+    } catch (e) { return ctx.reply('ثبت Provider انجام نشد: ' + e.message); }
+  }
   if (value.startsWith('/')) return;
   const urlMatch = value.match(/https?:\/\/[^\s<>]+/i);
   const submittedUrl = urlMatch ? urlMatch[0].replace(/[),.!?]+$/, '') : value;
@@ -573,13 +649,15 @@ bot.on('text', async ctx => {
     const isSc = ['soundcloud.com','m.soundcloud.com','on.soundcloud.com'].includes(host);
     const isIg = ['instagram.com','m.instagram.com'].includes(host);
     if ((selected === 'yt' && !isYt) || (selected === 'sc' && !isSc) || (selected === 'ig' && !isIg)) return ctx.reply(t(ctx).bad);
+    const platformKey = isYt ? 'youtube' : isSc ? 'soundcloud' : 'instagram';
+    await analytics.record(ctx, 'link', { platform: platformKey });
     const gate = requestGate(ctx);
     if (!gate.ok) return ctx.reply(getLang(ctx) === 'fa' ? `🛡️ برای جلوگیری از فشار روی ربات، ارسال لینک محدود شده است. لطفاً ${gate.wait} ثانیه دیگر دوباره تلاش کن.` : `🛡️ To protect the bot from overload, link requests are rate-limited. Please try again in ${gate.wait} seconds.`);
     return processLink(ctx,safe);
   } catch { return ctx.reply(t(ctx).bad); }
 });
 bot.catch(err => console.error('Telegram bot error:',err.message));
-loadSettings().then(() => bot.launch().then(() => console.log('MelodyFetch is running.'))).catch(error => {
+Promise.all([loadSettings(), analytics.init(), providerStore.init()]).then(() => bot.launch().then(() => console.log('MelodyFetch is running.'))).catch(error => {
   console.error('Could not initialize bot settings:',error); process.exit(1);
 });
 process.once('SIGINT',() => bot.stop('SIGINT'));
