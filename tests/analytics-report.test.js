@@ -15,6 +15,12 @@ test('report includes exact submitted URL, downloaded title, platform and per-us
     await analytics.record(ctx, 'start');
     await analytics.record(ctx, 'link', { platform: 'youtube', url, status: 'submitted' });
     await analytics.record(ctx, 'success', { platform: 'youtube', url, title: 'Example video title', quality: '720p' });
+    const soundCloudUrl = 'https://soundcloud.com/example/track';
+    await analytics.record(ctx, 'link', { platform: 'soundcloud', url: soundCloudUrl, status: 'submitted' });
+    await analytics.record(ctx, 'failure', { platform: 'soundcloud', status: 'failed' });
+    const instagramUrl = 'https://www.instagram.com/reel/ABC123/';
+    await analytics.record(ctx, 'link', { platform: 'instagram', url: instagramUrl, status: 'submitted' });
+    await analytics.record(ctx, 'success', { platform: 'instagram', title: 'Instagram Reel' });
     const report = await analytics.exportText();
     assert.match(report, /YIS Downloader - User & Activity Report/);
     assert.match(report, /Telegram ID: 12345/);
@@ -25,6 +31,12 @@ test('report includes exact submitted URL, downloaded title, platform and per-us
     assert.match(report, /Downloaded title: Example video title/);
     assert.match(report, /Platform: youtube/);
     assert.match(report, /Quality: 720p/);
+    assert.ok(report.includes('Submitted link (open/copy): ' + url));
+    assert.ok(report.includes('Submitted link (open/copy): ' + soundCloudUrl));
+    assert.ok(report.includes('Submitted link (open/copy): ' + instagramUrl));
+    assert.match(report, /DOWNLOAD FAILED/);
+    assert.match(report, /Platform: soundcloud \\| Status: failed/);
+    assert.match(report, /Platform: instagram \\| Status: success/);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
