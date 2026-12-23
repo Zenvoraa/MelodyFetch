@@ -1,6 +1,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const net = require('node:net');
 
 function createProviderStore(dataDir) {
   const file = path.join(dataDir, 'providers.json');
@@ -24,6 +25,11 @@ function createProviderStore(dataDir) {
     const iv=crypto.randomBytes(12), cipher=crypto.createCipheriv('aes-256-gcm',key,iv);
     const data=Buffer.concat([cipher.update(String(value),'utf8'),cipher.final()]);
     return { iv:iv.toString('base64'), tag:cipher.getAuthTag().toString('base64'), data:data.toString('base64') };
+  }
+  function decrypt(value) {
+    const decipher=crypto.createDecipheriv('aes-256-gcm',key,Buffer.from(value.iv,'base64'));
+    decipher.setAuthTag(Buffer.from(value.tag,'base64'));
+    return Buffer.concat([decipher.update(Buffer.from(value.data,'base64')),decipher.final()]).toString('utf8');
   }
   async function save() {
     const tmp=file+'.tmp';
@@ -53,6 +59,7 @@ function createProviderStore(dataDir) {
     p.enabled=Boolean(enabled); await save();
   }
   function list() { return state.providers.map(({secret,...p})=>p); }
-  return { init, add, setEnabled, list };
+  function getSecret(id) { const p=state.providers.find(x=>x.id===id); if(!p) return null; return decrypt(p.secret); }
+  return { init, add, setEnabled, list, getSecret };
 }
 module.exports = { createProviderStore };
