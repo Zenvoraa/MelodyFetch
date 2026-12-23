@@ -612,12 +612,12 @@ async function processLink(ctx,url) {
         if (profile.following != null) lines.push((fa ? 'دنبال‌شوندگان: ' : 'Following: ')+profile.following);
         if (profile.is_private != null) lines.push((fa ? 'خصوصی: ' : 'Private: ')+(profile.is_private ? 'بله' : 'خیر'));
         if (profile.is_verified) lines.push(fa ? 'تأییدشده: بله' : 'Verified: Yes');
-        if (profile.biography || profile.description) lines.push('\\n'+(profile.biography || profile.description).slice(0,700));
-        lines.push(fa ? '\\nبرای دانلود، لینک مستقیم یک Reel یا Post را ارسال کن.' : '\\nTo download media, send a direct Reel or Post URL.');
-        const caption = lines.join('\\n');
+        if (profile.biography || profile.description) lines.push('\n'+(profile.biography || profile.description).slice(0,700));
+        lines.push(fa ? '\nبرای دانلود، لینک مستقیم یک Reel یا Post را ارسال کن.' : '\nTo download media, send a direct Reel or Post URL.');
+        const caption = lines.join('\n');
         if (profile.thumbnail) return ctx.replyWithPhoto(profile.thumbnail,{caption:caption.slice(0,1000)});
         return ctx.reply(caption);
-      } catch (e) { return ctx.reply(t(ctx).fail+'\\n'+String(e.message).slice(0,700)); }
+      } catch (e) { return ctx.reply(t(ctx).fail+'\n'+String(e.message).slice(0,700)); }
     });
   }
   if (isIg) {
