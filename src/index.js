@@ -306,8 +306,8 @@ bot.command('user', async ctx => {
 bot.command('report', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
   const report = await analytics.exportText();
-  const filename = 'melodyfetch-report-' + new Date().toISOString().slice(0,10) + '.txt';
-  return ctx.replyWithDocument({ source: Buffer.from(report, 'utf8'), filename }, { caption: '📄 گزارش کاربران و تاریخچه فعالیت MelodyFetch' });
+  const filename = 'yis-downloader-report-' + new Date().toISOString().slice(0,10) + '.txt';
+  return ctx.replyWithDocument({ source: Buffer.from(report, 'utf8'), filename }, { caption: '📄 گزارش کاربران و تاریخچه فعالیت YIS Downloader' });
 });
 bot.command('providers', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
