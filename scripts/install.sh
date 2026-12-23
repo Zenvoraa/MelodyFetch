@@ -180,10 +180,15 @@ TMP="$(mktemp -d)"
 log "Downloading GitHub source ref: $VERSION"
 git clone --depth 1 --single-branch --branch "$VERSION" "$REPO" "$TMP/repo"
 mkdir -p "$APP_DIR"
+# The melodyfetch system account may create its home directory with mode 0700.
+# systemd services run as that account, so keep the app directory traversable.
+chmod 755 "$APP_DIR"
 if [[ -f "$APP_DIR/package.json" ]]; then
   find "$APP_DIR" -mindepth 1 -maxdepth 1 ! -name '.env' ! -name 'downloads' ! -name 'data' ! -name 'cookies.txt' -exec rm -rf {} +
 fi
 cp -a "$TMP/repo/." "$APP_DIR/"
+# Preserve traversal permissions after replacing project files.
+chmod 755 "$APP_DIR"
 printf '%s\n' "$VERSION" > "$APP_DIR/.melodyfetch-ref"
 mkdir -p "$APP_DIR/downloads" "$APP_DIR/data"
 
