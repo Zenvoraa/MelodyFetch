@@ -560,7 +560,7 @@ bot.on('text', async ctx => {
   if (value.startsWith('/')) return;
   const id = String(ctx.chat.id);
   if (busy.has(id) || queuedChats.has(id) || pendingChats.has(id) || pendingUrl.has(ctx.chat.id)) {
-    return ctx.reply('⏳ درخواست قبلی‌ات هنوز در حال انجام یا انتخاب کیفیت است. لطفاً صبر کن تا فایل قبلی تحویل داده شود؛ بعد لینک بعدی را بفرست.\n\nبرای لغو درخواست در صف: /cancel');
+    return ctx.reply(getLang(ctx) === 'fa' ? '⏳ درخواست قبلی‌ات هنوز در حال انجام یا انتخاب کیفیت است. لطفاً صبر کن تا فایل قبلی تحویل داده شود؛ بعد لینک بعدی را بفرست.\n\nبرای لغو درخواست در صف: /cancel' : '⏳ Your previous request is still processing or waiting for quality selection. Please wait until it is delivered before sending another link.\n\nTo cancel a queued request: /cancel');
   }
   const selected = platform.get(ctx.chat.id);
   if (!selected) return ctx.reply(t(ctx).welcome,menu(ctx));
@@ -572,7 +572,7 @@ bot.on('text', async ctx => {
     const isIg = ['instagram.com','m.instagram.com'].includes(host);
     if ((selected === 'yt' && !isYt) || (selected === 'sc' && !isSc) || (selected === 'ig' && !isIg)) return ctx.reply(t(ctx).bad);
     const gate = requestGate(ctx);
-    if (!gate.ok) return ctx.reply(`🛡️ برای جلوگیری از فشار روی ربات، ارسال لینک محدود شده است. لطفاً ${gate.wait} ثانیه دیگر دوباره تلاش کن.`);
+    if (!gate.ok) return ctx.reply(getLang(ctx) === 'fa' ? `🛡️ برای جلوگیری از فشار روی ربات، ارسال لینک محدود شده است. لطفاً ${gate.wait} ثانیه دیگر دوباره تلاش کن.` : `🛡️ To protect the bot from overload, link requests are rate-limited. Please try again in ${gate.wait} seconds.`);
     return processLink(ctx,safe);
   } catch { return ctx.reply(t(ctx).bad); }
 });
