@@ -3,8 +3,7 @@ set -Eeuo pipefail
 umask 077
 
 REPO="https://github.com/Zenvoraa/MelodyFetch.git"
-VERSION="${1:-main}"
-[[ "$VERSION" == "latest" ]] && VERSION="main"
+# Install always tracks the stable main branch.
 APP_DIR="/opt/melodyfetch"
 SERVICE="melodyfetch"
 POT_SERVICE="melodyfetch-pot-provider"
@@ -90,7 +89,6 @@ trap on_error ERR
 [[ $EUID -eq 0 ]] || die "Run this installer with sudo or as root."
 command -v apt-get >/dev/null 2>&1 || die "Only Ubuntu/Debian systems with apt are supported."
 [[ -r /dev/tty && -w /dev/tty ]] || die "An interactive terminal is required."
-[[ "$VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || die "Invalid version/ref: $VERSION"
 
 log "Starting installation. Current root filesystem usage:"
 df -h / || true
@@ -155,7 +153,7 @@ if [[ -n "$NEW_APT_PACKAGES" ]]; then
   while IFS= read -r pkg; do [[ -n "$pkg" ]] && printf '  [TRACKED FOR POSSIBLE UNINSTALL] %s\n' "$pkg"; done <<< "$NEW_APT_PACKAGES"
 fi
 
-git ls-remote --exit-code "$REPO" "refs/heads/$VERSION" "refs/tags/$VERSION" >/dev/null 2>&1 || die "Version/ref '$VERSION' was not found on GitHub."
+git ls-remote --exit-code "$REPO" "refs/heads/main" >/dev/null 2>&1 || die "The main branch was not found on GitHub."
 
 if systemctl is-active --quiet "$SERVICE"; then
   log "Stopping the existing MelodyFetch service."
@@ -177,8 +175,8 @@ fi
 
 id melodyfetch >/dev/null 2>&1 || useradd --system --home-dir "$APP_DIR" --shell /usr/sbin/nologin melodyfetch
 TMP="$(mktemp -d)"
-log "Downloading GitHub source ref: $VERSION"
-git clone --depth 1 --single-branch --branch "$VERSION" "$REPO" "$TMP/repo"
+log "Downloading the latest stable source from GitHub main."
+git clone --depth 1 --single-branch --branch main "$REPO" "$TMP/repo"
 mkdir -p "$APP_DIR"
 # The melodyfetch system account may create its home directory with mode 0700.
 # systemd services run as that account, so keep the app directory traversable.
@@ -189,7 +187,7 @@ fi
 cp -a "$TMP/repo/." "$APP_DIR/"
 # Preserve traversal permissions after replacing project files.
 chmod 755 "$APP_DIR"
-printf '%s\n' "$VERSION" > "$APP_DIR/.melodyfetch-ref"
+printf 'main\n' > "$APP_DIR/.melodyfetch-ref"
 mkdir -p "$APP_DIR/downloads" "$APP_DIR/data"
 
 log "Creating the isolated Python environment and installing yt-dlp plus the PO Token plugin."
