@@ -23,7 +23,7 @@ function assertSupportedUrl(raw) {
   let u;
   try { u = new URL(raw); } catch { throw new Error('Invalid URL'); }
   const host = u.hostname.toLowerCase().replace(/^www\./, '');
-  if (!['youtube.com','m.youtube.com','youtu.be','music.youtube.com','soundcloud.com','m.soundcloud.com','instagram.com','m.instagram.com'].includes(host)) {
+  if (!['youtube.com','m.youtube.com','youtu.be','music.youtube.com','soundcloud.com','m.soundcloud.com','on.soundcloud.com','instagram.com','m.instagram.com'].includes(host)) {
     throw new Error('Only YouTube, SoundCloud and Instagram links are supported.');
   }
   return u.toString();
@@ -177,7 +177,7 @@ async function downloadYouTubeAudio(url, config) {
 function buildSoundCloudArgs(url, config, output) {
   const safeUrl = assertSupportedUrl(url);
   const host = new URL(safeUrl).hostname.toLowerCase().replace(/^www\./, '');
-  if (!['soundcloud.com', 'm.soundcloud.com'].includes(host)) throw new Error('Please send a SoundCloud track URL.');
+  if (!['soundcloud.com', 'm.soundcloud.com', 'on.soundcloud.com'].includes(host)) throw new Error('Please send a SoundCloud track URL.');
   return ['--no-playlist','--no-warnings','--restrict-filenames','--max-filesize',String(config.maxDownloadSizeMb || config.maxFileSizeMb || 1900)+'M','-f','bestaudio/best','--print','after_move:%(title)s','-o',output,safeUrl];
 }
 
