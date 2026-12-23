@@ -71,8 +71,8 @@ async function loadSettings() {
 const isAdmin = ctx => adminAccess.isAdmin(ctx.chat && ctx.chat.id) || adminAccess.isAdmin(ctx.from && ctx.from.id);
 const isOwner = ctx => adminAccess.isOwner(ctx.from && ctx.from.id);
 const texts = {
-  fa: { welcome:'سلام! 👋 به MelodyFetch خوش اومدی.\n\nفقط کافیه لینک ویدیو یا آهنگت رو همین‌جا بفرستی؛ ربات خودش تشخیص می‌ده لینک برای YouTube، SoundCloud یا Instagram هست.\n\n▶️ YouTube: کیفیت ویدیو رو انتخاب می‌کنی.\n☁️ SoundCloud: کیفیت MP3 رو انتخاب می‌کنی.\n📸 Instagram: لینک Reel یا Post رو بفرست تا مستقیم دریافتش کنی.\n\nنیازی به انتخاب پلتفرم یا زدن دکمه شروع دانلود نیست. هر بار فقط یک لینک بفرست و تا تحویل فایل صبر کن.', yt:'یوتیوب', sc:'ساندکلاد', ig:'اینستاگرام', send:'لینک رو همین‌جا بفرست؛ خودش تشخیص می‌دم.', quality:'🎬 کیفیت ویدیوی YouTube رو انتخاب کن:', audio:'چه فرمتی را می‌خواهی دانلود کنی؟', audioYes:'🎬 فقط فایل ویدیویی', audioNo:'🎵 فقط فایل صوتی', audioDone:'در حال آماده‌سازی فایل صوتی…', working:'در حال پردازش لینک مجاز شما…', bad:'لطفاً یک لینک معتبر از YouTube، SoundCloud یا Instagram بفرست.', fail:'پردازش انجام نشد:', busy:'یک درخواستت هنوز در حال پردازشه؛ کمی صبر کن.', done:'فایل آماده شد.', legal:'فقط محتوایی را دریافت کن که مالک آن هستی یا اجازه دانلودش را داری.', join:'برای استفاده از ربات، ابتدا در کانال‌های زیر عضو شو و سپس دکمه «بررسی عضویت» را بزن.', joined:'عضویت تأیید شد. حالا می‌توانی از ربات استفاده کنی.', notJoined:'هنوز عضویتت در همه کانال‌ها تأیید نشده. بعد از عضویت دوباره بررسی کن.' },
-  en: { welcome:'Hi! 👋 Welcome to MelodyFetch.\n\nSimply send a video or music link here. The bot automatically detects whether it is from YouTube, SoundCloud, or Instagram.\n\n▶️ YouTube: choose the video quality.\n☁️ SoundCloud: choose MP3 bitrate.\n📸 Instagram: send a Reel or Post link for direct download.\n\nNo need to select a platform. Send one link at a time and wait for the file.', yt:'YouTube', sc:'SoundCloud', ig:'Instagram', send:'Send the link here; I will detect the platform automatically.', quality:'🎬 Choose YouTube video quality:', audio:'Which format would you like to download?', audioYes:'🎬 Video only', audioNo:'🎵 Audio only', audioDone:'Preparing the audio file…', working:'Processing your authorized link…', bad:'Please send a valid YouTube, SoundCloud, or Instagram URL.', fail:'Could not process:', busy:'You already have a job running. Please wait.', done:'Your file is ready.', legal:'Only download content you own or are authorized to download.', join:'Join all channels below, then tap “Check membership” to use the bot.', joined:'Membership verified. You can now use the bot.', notJoined:'Membership in all required channels has not been verified yet. Join and try again.' }
+  fa: { welcome:'سلام! 👋 به MIDS Downloader خوش اومدی.\n\nفقط کافیه لینک ویدیو یا آهنگت رو همین‌جا بفرستی؛ ربات خودش تشخیص می‌ده لینک برای YouTube، SoundCloud یا Instagram هست.\n\n▶️ YouTube: کیفیت ویدیو رو انتخاب می‌کنی.\n☁️ SoundCloud: کیفیت MP3 رو انتخاب می‌کنی.\n📸 Instagram: لینک Reel یا Post رو بفرست تا مستقیم دریافتش کنی.\n\n', yt:'یوتیوب', sc:'ساندکلاد', ig:'اینستاگرام', send:'لینک رو همین‌جا بفرست؛ خودش تشخیص می‌دم.', quality:'🎬 کیفیت ویدیوی YouTube رو انتخاب کن:', audio:'چه فرمتی را می‌خواهی دانلود کنی؟', audioYes:'🎬 فقط فایل ویدیویی', audioNo:'🎵 فقط فایل صوتی', audioDone:'در حال آماده‌سازی فایل صوتی…', working:'در حال پردازش لینک مجاز شما…', bad:'لطفاً یک لینک معتبر از YouTube، SoundCloud یا Instagram بفرست.', fail:'پردازش انجام نشد:', busy:'یک درخواستت هنوز در حال پردازشه؛ کمی صبر کن.', done:'فایل آماده شد.', legal:'فقط محتوایی را دریافت کن که مالک آن هستی یا اجازه دانلودش را داری.', join:'برای استفاده از ربات، ابتدا در کانال‌های زیر عضو شو و سپس دکمه «بررسی عضویت» را بزن.', joined:'عضویت تأیید شد. حالا می‌توانی از ربات استفاده کنی.', notJoined:'هنوز عضویتت در همه کانال‌ها تأیید نشده. بعد از عضویت دوباره بررسی کن.' },
+  en: { welcome:'Hi! 👋 Welcome to MIDS Downloader.\n\nSimply send a video or music link here. The bot automatically detects whether it is from YouTube, SoundCloud, or Instagram.\n\n▶️ YouTube: choose the video quality.\n☁️ SoundCloud: choose MP3 bitrate.\n📸 Instagram: send a Reel or Post link for direct download.', yt:'YouTube', sc:'SoundCloud', ig:'Instagram', send:'Send the link here; I will detect the platform automatically.', quality:'🎬 Choose YouTube video quality:', audio:'Which format would you like to download?', audioYes:'🎬 Video only', audioNo:'🎵 Audio only', audioDone:'Preparing the audio file…', working:'Processing your authorized link…', bad:'Please send a valid YouTube, SoundCloud, or Instagram URL.', fail:'Could not process:', busy:'You already have a job running. Please wait.', done:'Your file is ready.', legal:'Only download content you own or are authorized to download.', join:'Join all channels below, then tap “Check membership” to use the bot.', joined:'Membership verified. You can now use the bot.', notJoined:'Membership in all required channels has not been verified yet. Join and try again.' }
 };
 const getLang = ctx => lang.get(ctx.chat.id) || (process.env.DEFAULT_LANGUAGE === 'en' ? 'en' : 'fa');
 function requestGate(ctx) {
@@ -138,6 +138,40 @@ function youtubeCookieKeyboard() {
     [Markup.button.callback('🗑 حذف کوکی / Delete','yc_delete')]
   ]);
 }
+async function saveYoutubeCookieText(ctx, rawText) {
+  const content = String(rawText || '').replace(/\r/g, '').trim();
+  if (!content || Buffer.byteLength(content, 'utf8') > 4096 || content.includes(String.fromCharCode(0))) {
+    return ctx.reply('متن کوکی خالی، بیش‌ازحد بزرگ یا نامعتبر است. دوباره از پنل کوکی تلاش کن.');
+  }
+  const normalized = content.replace(/\n+$/, '') + '\n';
+  const firstLine = (normalized.split('\n', 1)[0] || '').replace(/^\uFEFF/, '').trim();
+  const rows = normalized.split('\n').filter(line => {
+    const row = line.startsWith('#HttpOnly_') ? line.slice(10) : line;
+    if (!row || row.startsWith('#')) return false;
+    const fields = row.split('\t');
+    const domain = (fields[0] || '').replace(/^\./, '').toLowerCase();
+    return fields.length >= 7 && (domain === 'youtube.com' || domain.endsWith('.youtube.com') || domain === 'google.com' || domain.endsWith('.google.com'));
+  });
+  if (!['# Netscape HTTP Cookie File', '# HTTP Cookie File'].includes(firstLine) || rows.length === 0) {
+    return ctx.reply('متن ارسالی فرمت معتبر Netscape ندارد یا کوکی YouTube/Google در آن پیدا نشد. از پنل دوباره تلاش کن.');
+  }
+  await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
+  await fs.chmod(dataDir, 0o700);
+  const temp = config.youtubeCookiesPath + '.tmp';
+  try {
+    await fs.writeFile(temp, normalized, { mode: 0o600 });
+    await fs.chmod(temp, 0o600);
+    await fs.rename(temp, config.youtubeCookiesPath);
+    settings.youtubeCookiesEnabled = true;
+    settings.youtubeCookiesUpdatedAt = new Date().toISOString();
+    await saveSettings();
+    return ctx.reply('✅ کوکی YouTube اعتبارسنجی و با دسترسی محدود ذخیره شد؛ استفاده از آن فعال است.\\nبرای مدیریت: /youtube_cookies');
+  } catch (error) {
+    await fs.rm(temp, { force: true }).catch(() => {});
+    console.error('YouTube pasted-cookie save failed:', error.message);
+    return ctx.reply('ذخیره متن کوکی انجام نشد. دوباره از پنل تلاش کن.');
+  }
+}
 async function hasInstagramCookies() {
   try { const stat = await fs.stat(config.instagramCookiesPath); return stat.isFile() && stat.size > 0; }
   catch { return false; }
@@ -162,7 +196,7 @@ async function showYoutubeCookiePanel(ctx) {
     'فایل: ' + (exists ? 'موجود' : 'وجود ندارد') + '\n' +
     'استفاده: ' + (enabled ? 'فعال' : 'غیرفعال') + '\n' +
     'آخرین بارگذاری: ' + updated + '\n\n' +
-    'برای افزودن یا جایگزینی، فایل cookies.txt را به‌صورت Document برای ربات بفرست. پس از اعتبارسنجی، ذخیره و فعال می‌شود.\n' +
+    'برای افزودن یا جایگزینی، فایل cookies.txt را بفرست یا متن کامل کوکی Netscape را همین‌جا Paste کن. پیام حاوی کوکی بلافاصله پس از دریافت حذف می‌شود.\n' +
     'فایل کوکی را در چت عمومی نفرست. محتوای آن در پیام‌ها یا لاگ‌ها نمایش داده نمی‌شود.',
     youtubeCookieKeyboard());
 }
@@ -180,7 +214,7 @@ bot.start(async ctx => {
   await analytics.record(ctx, 'start');
   lang.set(ctx.chat.id, process.env.DEFAULT_LANGUAGE === 'en' ? 'en' : 'fa');
   if (!(await checkAccess(ctx))) return showJoinPrompt(ctx);
-  return ctx.reply(t(ctx).welcome + '\n\n' + t(ctx).legal);
+  return ctx.reply(t(ctx).welcome);
 });
 bot.command('language', ctx => ctx.reply('Choose language / زبان را انتخاب کن:', languageKeyboard()));
 bot.command('cancel', ctx => {
@@ -248,7 +282,7 @@ bot.action('adm_providers', async ctx => { if (!isAdmin(ctx)) { await ctx.answer
 bot.command('users', async ctx => {
   if (!isAdmin(ctx)) return ctx.reply('Not authorized.');
   const s = await analytics.summary();
-  return ctx.reply('👥 آمار کاربران MelodyFetch\n\n' +
+  return ctx.reply('👥 آمار کاربران MIDS Downloader\n\n' +
     '👤 کاربران ثبت‌شده: ' + s.users + '\n' +
     '🔗 لینک‌های دریافت‌شده: ' + s.links + '\n' +
     '✅ دانلودهای موفق: ' + s.success + '\n' +
@@ -385,7 +419,7 @@ bot.action(/^yc_(upload|status|on|off|delete)$/, async ctx => {
   if (action === 'upload') {
     if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('برای امنیت حساب، کوکی را فقط در گفت‌وگوی خصوصی با ربات ارسال کن.');
     pendingCookieUpload.add(String(ctx.from.id));
-    return ctx.reply('حالا فایل cookies.txt را به‌صورت Document ارسال کن. پس از دریافت END لازم نیست؛ فقط خود فایل را بفرست. فایل حداکثر ۱ مگابایت باشد.');
+    return ctx.reply('🍪 فایل cookies.txt را بفرست یا متن کامل کوکی Netscape را همین‌جا Paste و ارسال کن. پیام حاوی کوکی بلافاصله حذف می‌شود. فقط در چت خصوصی.');
   }
   if (action === 'on') {
     if (!(await hasYoutubeCookies())) return ctx.reply('ابتدا فایل معتبر cookies.txt را ارسال کن.');
@@ -409,6 +443,7 @@ bot.on('document', async ctx => {
   const isInstagramCookie = pendingInstagramCookieUpload.has(userId);
   if (!isInstagramCookie && !pendingCookieUpload.has(userId)) return;
   if (isInstagramCookie) pendingInstagramCookieUpload.delete(userId); else pendingCookieUpload.delete(userId);
+  await ctx.deleteMessage().catch(() => {});
   const doc = ctx.message.document;
   const maxBytes = 1024 * 1024;
   if (doc.file_size && doc.file_size > maxBytes) return ctx.reply('حداکثر حجم فایل کوکی ۱ مگابایت است.');
@@ -620,6 +655,12 @@ async function processLink(ctx,url) {
 }
 bot.on('text', async ctx => {
   const value = ctx.message.text.trim();
+  const cookieUserId = String(ctx.from.id);
+  if (pendingCookieUpload.has(cookieUserId) && isAdmin(ctx) && ctx.chat.type === 'private' && !value.startsWith('/')) {
+    pendingCookieUpload.delete(cookieUserId);
+    await ctx.deleteMessage().catch(() => {});
+    return saveYoutubeCookieText(ctx, value);
+  }
   const pendingProvider = providerKeyPending.get(String(ctx.from.id));
   if (pendingProvider && ctx.chat.type === 'private' && !value.startsWith('/')) {
     providerKeyPending.delete(String(ctx.from.id));
@@ -712,7 +753,7 @@ async function configureBotCommandMenu() {
   }
   await bot.telegram.setChatMenuButton({ menu_button: { type: 'commands' } });
 }
-Promise.all([loadSettings(), analytics.init(), providerStore.init(), adminAccess.init()]).then(() => configureBotCommandMenu().then(() => bot.launch()).then(() => console.log('MelodyFetch is running.'))).catch(error => {
+Promise.all([loadSettings(), analytics.init(), providerStore.init(), adminAccess.init()]).then(() => configureBotCommandMenu().then(() => bot.launch()).then(() => console.log('MIDS Downloader is running.'))).catch(error => {
   console.error('Could not initialize bot settings:',error); process.exit(1);
 });
 process.once('SIGINT',() => bot.stop('SIGINT'));
