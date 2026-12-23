@@ -616,7 +616,7 @@ async function processLink(ctx,url) {
     }
     await analytics.record(ctx, 'success', { platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud', title: result.title });
     await ctx.reply('✅ آماده‌سازی و تحویل فایل‌ها انجام شد. برای دیدن فایل‌های قبلی از /myfiles استفاده کن.');
-  } catch (e) { await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
+  } catch (e) { await analytics.record(ctx, 'failure', { platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud' }).catch(() => {}); await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
   finally {
     if (result) await result.cleanup().catch(() => {});
     pendingUrl.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id); pendingChats.delete(id);
@@ -628,6 +628,7 @@ bot.on('text', async ctx => {
   const pendingProvider = providerKeyPending.get(String(ctx.from.id));
   if (pendingProvider && ctx.chat.type === 'private' && !value.startsWith('/')) {
     providerKeyPending.delete(String(ctx.from.id));
+    await ctx.deleteMessage().catch(() => {});
     try {
       await providerStore.add({ ...pendingProvider, apiKey: value });
       return ctx.reply('✅ Provider ثبت شد و کلید API به‌صورت رمزنگاری‌شده ذخیره شد.\\n⚠️ این Provider فعلاً در حالت ثبت‌شده/غیرفعال است؛ برای استفاده واقعی باید Adapter مخصوص API نوشته و تست شود. کلید را دوباره ارسال نکن.');
