@@ -21,7 +21,7 @@ test('report includes exact submitted URL, downloaded title, platform and per-us
     assert.match(report, /Bot started \/ first seen:/);
     assert.match(report, /LINK SUBMITTED/);
     assert.match(report, /DOWNLOAD SUCCESS/);
-    assert.match(report, new RegExp(url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    assert.ok(report.includes(url));
     assert.match(report, /Downloaded title: Example video title/);
     assert.match(report, /Platform: youtube/);
     assert.match(report, /Quality: 720p/);
