@@ -3,6 +3,8 @@ name: Build precompiled Telegram Bot API
 on:
   push:
     branches: [main]
+    paths:
+      - 'scripts/setup-local-bot-api.sh'
   workflow_dispatch:
 
 permissions:
