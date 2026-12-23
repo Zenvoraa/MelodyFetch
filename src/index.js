@@ -545,6 +545,11 @@ async function processLink(ctx,url) {
     } catch (e) { return ctx.reply(t(ctx).fail+'\n'+String(e.message).slice(0,700)); }
     finally { busy.delete(id); }
   }
+  if (isIg) {
+    await ctx.reply(getLang(ctx) === 'fa'
+      ? '📸 لینک Instagram شناسایی شد؛ در حال دریافت محتوای Reel یا Post هستم. لطفاً منتظر بمان…'
+      : '📸 Instagram link detected. Downloading the Reel or Post now; please wait…');
+  }
   if (isSc && !soundCloudQuality.has(ctx.chat.id)) {
     pendingChats.add(id);
     pendingUrl.set(ctx.chat.id,safe);
