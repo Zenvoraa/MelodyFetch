@@ -763,9 +763,14 @@ bot.on('text', async ctx => {
     pendingCookieTextTimers.set(cookieUserId, setTimeout(async () => {
       const current = pendingCookieTextParts.get(cookieUserId);
       if (!pendingCookieUpload.has(cookieUserId) || !current) return;
+      pendingCookieTextTimers.delete(cookieUserId);
+      try { validateYoutubeCookieText(current.join('\n')); }
+      catch (error) {
+        await ctx.reply('متن هنوز کامل یا معتبر نیست. اگر ادامه دارد، بخش بعدی را بفرست؛ بعد از آخرین بخش دوباره خودکار بررسی می‌کنم. برای لغو: /cancel_cookies');
+        return;
+      }
       pendingCookieUpload.delete(cookieUserId);
       pendingCookieTextParts.delete(cookieUserId);
-      pendingCookieTextTimers.delete(cookieUserId);
       await saveYoutubeCookieText(ctx, current.join('\n'));
     }, 8000));
     return;
@@ -804,9 +809,14 @@ bot.on('text', async ctx => {
     pendingInstagramCookieTextTimers.set(cookieUserId, setTimeout(async () => {
       const current = pendingInstagramCookieTextParts.get(cookieUserId);
       if (!pendingInstagramCookieUpload.has(cookieUserId) || !current) return;
+      pendingInstagramCookieTextTimers.delete(cookieUserId);
+      try { validateInstagramCookieText(current.join('\n')); }
+      catch (error) {
+        await ctx.reply('متن Session هنوز کامل یا معتبر نیست. اگر ادامه دارد، بخش بعدی را بفرست؛ بعد از آخرین بخش دوباره خودکار بررسی می‌کنم. برای لغو: /cancel_cookies');
+        return;
+      }
       pendingInstagramCookieUpload.delete(cookieUserId);
       pendingInstagramCookieTextParts.delete(cookieUserId);
-      pendingInstagramCookieTextTimers.delete(cookieUserId);
       await saveInstagramCookieText(ctx, current.join('\n'));
     }, 8000));
     return;
