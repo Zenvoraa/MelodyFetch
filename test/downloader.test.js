@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError, isInstagramProfileUrl, normalizeInstagramUrl, instagramPathType, buildGalleryDlArgs } = require('../src/downloader');
+const { assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError, isInstagramProfileUrl, normalizeInstagramUrl, instagramPathType, buildGalleryDlArgs, buildInstagramYtDlpArgs } = require('../src/downloader');
 
 test('accepts supported YouTube and SoundCloud URLs', () => {
   assert.match(assertSupportedUrl('https://youtu.be/abc123'), /youtu\.be/);
@@ -125,6 +125,29 @@ test('gallery-dl fallback uses the normalized URL and optional account cookie fi
   }, '/tmp/instagram-output');
   assert.deepEqual(args.slice(0, 4), ['--cookies','/opt/melodyfetch/data/instagram-cookies.txt','--directory','/tmp/instagram-output']);
   assert.equal(args.at(-1), 'https://www.instagram.com/reel/ABC123/');
+});
+
+
+test('Instagram yt-dlp fallback enables carousel playlist extraction and numbered filenames', () => {
+  const args = buildInstagramYtDlpArgs('https://instagram.com/p/ABC123/?igsh=tracking', {
+    maxFileSizeMb: 1900,
+    instagramCookiesPath: '/opt/melodyfetch/data/instagram-cookies.txt'
+  }, '/tmp/instagram/%(playlist_index)03d-%(id)s.%(ext)s');
+  assert.ok(args.includes('--yes-playlist'));
+  assert.ok(args.includes('--ignore-errors'));
+  assert.ok(args.includes('--cookies'));
+  assert.ok(args.includes('/opt/melodyfetch/data/instagram-cookies.txt'));
+  assert.ok(args.includes('/tmp/instagram/%(playlist_index)03d-%(id)s.%(ext)s'));
+  assert.equal(args.at(-1), 'https://www.instagram.com/p/ABC123/');
+});
+
+test('Instagram yt-dlp fallback works without optional cookies for public posts', () => {
+  const args = buildInstagramYtDlpArgs('https://instagram.com/p/ABC123/', {
+    maxFileSizeMb: 1900,
+    instagramCookiesPath: null
+  }, '/tmp/instagram/%(playlist_index)03d-%(id)s.%(ext)s');
+  assert.equal(args.includes('--cookies'), false);
+  assert.ok(args.includes('--yes-playlist'));
 });
 
 test('large YouTube and SoundCloud media use the configured Local Bot API limit', () => {
