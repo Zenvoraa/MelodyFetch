@@ -35,4 +35,35 @@ function validateYoutubeCookieText(rawText) {
   return normalized;
 }
 
-module.exports = { validateYoutubeCookieText, MAX_COOKIE_TEXT_BYTES };
+
+function validateInstagramCookieText(rawText) {
+  const content = String(rawText || '').replace(/^\\uFEFF/, '').replace(/\\r/g, '').trim();
+  if (!content || content.includes(String.fromCharCode(0))) {
+    throw new Error('متن خالی است یا کاراکتر غیرمجاز دارد.');
+  }
+  if (Buffer.byteLength(content, 'utf8') > MAX_COOKIE_TEXT_BYTES) {
+    throw new Error('حجم متن بیشتر از ۱ مگابایت است.');
+  }
+
+  const normalized = content.replace(/\\n+$/, '') + '\\n';
+  const firstLine = (normalized.split('\\n', 1)[0] || '').replace(/^\\uFEFF/, '').trim();
+  if (!COOKIE_HEADERS.has(firstLine)) {
+    throw new Error('هدر Netscape در خط اول پیدا نشد.');
+  }
+
+  const rows = normalized.split('\\n').filter(line => {
+    const row = line.trim().replace(/^#HttpOnly_/i, '');
+    if (!row || row.startsWith('#')) return false;
+    const fields = row.split(/[\\t ]+/);
+    const domain = (fields[0] || '').replace(/^\\./, '').toLowerCase();
+    return fields.length >= 7 &&
+      (domain === 'instagram.com' || domain.endsWith('.instagram.com'));
+  });
+
+  if (rows.length === 0) {
+    throw new Error('هیچ ردیف معتبر مربوط به instagram.com پیدا نشد.');
+  }
+  return normalized;
+}
+
+module.exports = { validateYoutubeCookieText, validateInstagramCookieText, MAX_COOKIE_TEXT_BYTES };
