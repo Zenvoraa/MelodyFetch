@@ -762,10 +762,10 @@ bot.on('text', async ctx => {
       return ctx.reply('⚠️ پیام حاوی Session اینستاگرام حذف نشد؛ برای امنیت، آن را دستی از چت پاک کن و سپس دوباره ارسال کن.');
     }
     const parts = pendingInstagramCookieTextParts.get(cookieUserId) || [];
-    const finalChunk = /(?:^|\\n)\\s*END_COOKIES\\s*$/i.test(value);
-    const chunk = value.replace(/(?:^|\\n)\\s*END_COOKIES\\s*$/i, '').trim();
+    const finalChunk = /(?:^|\n)\s*END_COOKIES\s*$/i.test(value);
+    const chunk = value.replace(/(?:^|\n)\s*END_COOKIES\s*$/i, '').trim();
     if (chunk) parts.push(chunk);
-    const combinedBytes = Buffer.byteLength(parts.join('\\n'), 'utf8');
+    const combinedBytes = Buffer.byteLength(parts.join('\n'), 'utf8');
     if (combinedBytes > 1024 * 1024) {
       pendingInstagramCookieUpload.delete(cookieUserId);
       pendingInstagramCookieTextParts.delete(cookieUserId);
@@ -775,7 +775,7 @@ bot.on('text', async ctx => {
     if (!finalChunk) return ctx.reply('✅ بخش دریافت شد و پیام حذف شد. اگر ادامه دارد، بخش بعدی را بفرست؛ در پیام آخر END_COOKIES را در یک خط جداگانه قرار بده.');
     pendingInstagramCookieUpload.delete(cookieUserId);
     pendingInstagramCookieTextParts.delete(cookieUserId);
-    return saveInstagramCookieText(ctx, parts.join('\\n'));
+    return saveInstagramCookieText(ctx, parts.join('\n'));
   }
   const pendingProvider = providerKeyPending.get(String(ctx.from.id));
   if (pendingProvider && ctx.chat.type === 'private' && !value.startsWith('/')) {
