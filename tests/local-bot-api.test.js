@@ -46,13 +46,14 @@ test('users can send links directly and the bot automatically detects the platfo
   assert.doesNotMatch(app, /No need to select a platform|نیازی به انتخاب پلتفرم/);
   assert.match(app, /pendingCookieUpload\.has\(cookieUserId\)/);
   assert.match(app, /pendingInstagramCookieUpload\.has\(cookieUserId\)/);
-  assert.match(app, /saveInstagramCookieText\(ctx, parts\.join\(/);
+  assert.match(app, /saveInstagramCookieText\(ctx, current\.join\(/);
   assert.match(app, /pendingInstagramCookieTextParts\.set\(String\(ctx\.from\.id\), \[\]\)/);
-  assert.match(app, /validateInstagramCookieText/);
+  assert.match(app, /validateInstagramCookieText\(current\.join\(/);
   assert.match(app, /Could not delete sensitive Instagram cookie message/);
-  assert.match(app, /saveYoutubeCookieText\(ctx, parts\.join\(/);
+  assert.match(app, /saveYoutubeCookieText\(ctx, current\.join\(/);
   assert.match(app, /pendingCookieTextParts\.set\(String\(ctx\.from\.id\), \[\]\)/);
-  assert.match(app, /END_COOKIES/);
+  assert.match(app, /validateYoutubeCookieText\(current\.join\(/);
+  assert.doesNotMatch(app, /END_COOKIES\\s*\$|finalChunk/);
   assert.match(app, /bot\.command\('cancel_cookies'/);
   assert.match(app, /Could not delete sensitive YouTube cookie message/);
   assert.match(app, /Could not delete sensitive cookie document message/);
