@@ -39,8 +39,8 @@ test('users can send links directly and the bot automatically detects the platfo
   assert.doesNotMatch(app, /bot\.action\(\/\^p_\(yt\|sc\|ig\)/);
   assert.doesNotMatch(app, /const selected = platform\.get/);
   assert.match(app, /Choose YouTube video quality/);
-  assert.match(app, /scq_128/);
-  assert.match(app, /scq_320/);
+  assert.match(app, /scq_\(\[a-f0-9\]\{10\}\)_128/);
+  assert.match(app, /scq_\(\[a-f0-9\]\{10\}\)_320/);
   assert.match(app, /Welcome to YIS Downloader/);
   assert.match(app, /سلام! 👋 به YIS Downloader خوش اومدی/);
   assert.doesNotMatch(app, /No need to select a platform|نیازی به انتخاب پلتفرم/);
