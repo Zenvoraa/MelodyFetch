@@ -110,6 +110,14 @@ git checkout -B main FETCH_HEAD
 printf 'main\\n' > "$APP_DIR/.melodyfetch-ref"
 COMMIT="$(git rev-parse --short HEAD)"
 cp "$ENV_BACKUP" "$APP_DIR/.env"
+# Migrate the previous installer defaults to the new shared-queue capacity.
+# Explicit non-default values remain untouched.
+if grep -qx 'MAX_CONCURRENT_JOBS=1' "$APP_DIR/.env"; then
+  sed -i 's/^MAX_CONCURRENT_JOBS=1$/MAX_CONCURRENT_JOBS=3/' "$APP_DIR/.env"
+fi
+if grep -qx 'MAX_QUEUED_JOBS=20' "$APP_DIR/.env"; then
+  sed -i 's/^MAX_QUEUED_JOBS=20$/MAX_QUEUED_JOBS=50/' "$APP_DIR/.env"
+fi
 chmod 600 "$APP_DIR/.env"
 ok "Source updated from main (commit $COMMIT); existing settings restored and legacy Local Bot API credentials removed."
 
