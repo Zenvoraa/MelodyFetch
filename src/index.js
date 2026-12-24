@@ -7,6 +7,7 @@ const { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInsta
 const { createAnalytics } = require('./analytics');
 const { createProviderStore } = require('./provider-store');
 const { createAdminAccess } = require('./admin-access');
+const { validateYoutubeCookieText } = require('./cookie-utils');
 
 const token = process.env.BOT_TOKEN;
 if (!token) { console.error('BOT_TOKEN is missing.'); process.exit(1); }
@@ -42,6 +43,7 @@ const REQUEST_COOLDOWN_MS = 60 * 1000;
 const MIN_REQUEST_GAP_MS = 5 * 1000;
 let activeDownloadJobs = 0;
 const pendingCookieUpload = new Set();
+const pendingCookieTextParts = new Map();
 const pendingInstagramCookieUpload = new Set();
 const maxConcurrentJobs = Math.max(1, Math.min(5, Number(process.env.MAX_CONCURRENT_JOBS || 1)));
 const maxQueuedJobs = Math.max(1, Math.min(100, Number(process.env.MAX_QUEUED_JOBS || 20)));
@@ -139,21 +141,11 @@ function youtubeCookieKeyboard() {
   ]);
 }
 async function saveYoutubeCookieText(ctx, rawText) {
-  const content = String(rawText || '').replace(/\r/g, '').trim();
-  if (!content || Buffer.byteLength(content, 'utf8') > 4096 || content.includes(String.fromCharCode(0))) {
-    return ctx.reply('متن کوکی خالی، بیش‌ازحد بزرگ یا نامعتبر است. دوباره از پنل کوکی تلاش کن.');
-  }
-  const normalized = content.replace(/\n+$/, '') + '\n';
-  const firstLine = (normalized.split('\n', 1)[0] || '').replace(/^\uFEFF/, '').trim();
-  const rows = normalized.split('\n').filter(line => {
-    const row = line.startsWith('#HttpOnly_') ? line.slice(10) : line;
-    if (!row || row.startsWith('#')) return false;
-    const fields = row.split('\t');
-    const domain = (fields[0] || '').replace(/^\./, '').toLowerCase();
-    return fields.length >= 7 && (domain === 'youtube.com' || domain.endsWith('.youtube.com') || domain === 'google.com' || domain.endsWith('.google.com'));
-  });
-  if (!['# Netscape HTTP Cookie File', '# HTTP Cookie File'].includes(firstLine) || rows.length === 0) {
-    return ctx.reply('متن ارسالی فرمت معتبر Netscape ندارد یا کوکی YouTube/Google در آن پیدا نشد. از پنل دوباره تلاش کن.');
+  let normalized;
+  try {
+    normalized = validateYoutubeCookieText(rawText);
+  } catch (error) {
+    return ctx.reply('❌ متن کوکی معتبر نیست: ' + error.message);
   }
   await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
   await fs.chmod(dataDir, 0o700);
@@ -255,6 +247,7 @@ bot.command('removeadmin', async ctx => {
   } catch (error) { return ctx.reply('حذف ادمین انجام نشد: ' + error.message); }
 });
 bot.command('youtube_cookies', ctx => !isAdmin(ctx) ? ctx.reply('Not authorized.') : showYoutubeCookiePanel(ctx));
+bot.command('cancel_cookies', ctx => { if (!isAdmin(ctx)) return ctx.reply('Not authorized.'); const id = String(ctx.from.id); pendingCookieUpload.delete(id); pendingCookieTextParts.delete(id); return ctx.reply('ارسال کوکی لغو شد.'); });
 bot.command('instagram_cookies', ctx => !isAdmin(ctx) ? ctx.reply('Not authorized.') : showInstagramCookiePanel(ctx));
 
 function adminKeyboard(owner = false) {
@@ -711,12 +704,29 @@ bot.on('text', async ctx => {
   const value = ctx.message.text.trim();
   const cookieUserId = String(ctx.from.id);
   if (pendingCookieUpload.has(cookieUserId) && isAdmin(ctx) && ctx.chat.type === 'private' && !value.startsWith('/')) {
-    pendingCookieUpload.delete(cookieUserId);
     let deleted = false;
     try { deleted = await ctx.deleteMessage(); }
     catch (error) { console.warn('Could not delete sensitive YouTube cookie message:', error.message); }
-    if (!deleted) return ctx.reply('⚠️ پیام حاوی کوکی حذف نشد؛ برای امنیت، آن را دستی از چت پاک کن و سپس دوباره ارسال کن.');
-    return saveYoutubeCookieText(ctx, value);
+    if (!deleted) {
+      pendingCookieUpload.delete(cookieUserId);
+      pendingCookieTextParts.delete(cookieUserId);
+      return ctx.reply('⚠️ پیام حاوی کوکی حذف نشد؛ برای امنیت، آن را دستی از چت پاک کن و سپس دوباره ارسال کن.');
+    }
+    const parts = pendingCookieTextParts.get(cookieUserId) || [];
+    const finalChunk = /(?:^|\\n)\\s*END_COOKIES\\s*$/i.test(value);
+    const chunk = value.replace(/(?:^|\\n)\\s*END_COOKIES\\s*$/i, '').trim();
+    if (chunk) parts.push(chunk);
+    const combinedBytes = Buffer.byteLength(parts.join('\\n'), 'utf8');
+    if (combinedBytes > 1024 * 1024) {
+      pendingCookieUpload.delete(cookieUserId);
+      pendingCookieTextParts.delete(cookieUserId);
+      return ctx.reply('❌ حجم متن کوکی از ۱ مگابایت بیشتر شد؛ ارسال لغو شد.');
+    }
+    pendingCookieTextParts.set(cookieUserId, parts);
+    if (!finalChunk) return ctx.reply('✅ بخش دریافت شد و پیام حذف شد. اگر ادامه دارد، بخش بعدی را بفرست؛ در پیام آخر END_COOKIES را در یک خط جداگانه قرار بده.');
+    pendingCookieUpload.delete(cookieUserId);
+    pendingCookieTextParts.delete(cookieUserId);
+    return saveYoutubeCookieText(ctx, parts.join('\\n'));
   }
   const pendingProvider = providerKeyPending.get(String(ctx.from.id));
   if (pendingProvider && ctx.chat.type === 'private' && !value.startsWith('/')) {
