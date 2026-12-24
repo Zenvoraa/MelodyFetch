@@ -456,7 +456,8 @@ bot.action(/^yc_(upload|status|on|off|delete)$/, async ctx => {
   if (action === 'upload') {
     if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('برای امنیت حساب، کوکی را فقط در گفت‌وگوی خصوصی با ربات ارسال کن.');
     pendingCookieUpload.add(String(ctx.from.id));
-    return ctx.reply('🍪 فایل cookies.txt را بفرست یا متن کامل کوکی Netscape را همین‌جا Paste و ارسال کن. پیام حاوی کوکی بلافاصله حذف می‌شود. فقط در چت خصوصی.');
+    pendingCookieTextParts.set(String(ctx.from.id), []);
+    return ctx.reply('🍪 فایل cookies.txt را بفرست یا متن کوکی Netscape را Paste کن. برای متن بلند، آن را در چند پیام بفرست و در پیام آخر END_COOKIES را در یک خط جداگانه اضافه کن. پیام‌های حاوی کوکی بلافاصله حذف می‌شوند. فقط در چت خصوصی.');
   }
   if (action === 'on') {
     if (!(await hasYoutubeCookies())) return ctx.reply('ابتدا فایل معتبر cookies.txt را ارسال کن.');
