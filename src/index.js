@@ -33,6 +33,8 @@ const adminAccess = createAdminAccess(dataDir, process.env.ADMIN_CHAT_IDS || '')
 const bot = new Telegraf(token, { telegram: { apiRoot: process.env.TELEGRAM_API_ROOT || 'http://127.0.0.1:8081' } });
 const busy = new Set();
 const queuedChats = new Set();
+const pendingSelections = new Map();
+const crypto = require('node:crypto');
 const pendingChats = new Set();
 const jobQueue = [];
 const requestWindows = new Map();
@@ -48,8 +50,8 @@ const pendingInstagramCookieUpload = new Set();
 const pendingInstagramCookieTextParts = new Map();
 const pendingCookieTextTimers = new Map();
 const pendingInstagramCookieTextTimers = new Map();
-const maxConcurrentJobs = Math.max(1, Math.min(5, Number(process.env.MAX_CONCURRENT_JOBS || 1)));
-const maxQueuedJobs = Math.max(1, Math.min(100, Number(process.env.MAX_QUEUED_JOBS || 20)));
+const maxConcurrentJobs = Math.max(1, Math.min(5, Number(process.env.MAX_CONCURRENT_JOBS || 3)));
+const maxQueuedJobs = Math.max(1, Math.min(100, Number(process.env.MAX_QUEUED_JOBS || 50)));
 const lang = new Map(), pendingUrl = new Map(), quality = new Map(), audioChoice = new Map(), soundCloudQuality = new Map();
 let settings = { forceJoinEnabled: false, channels: [], youtubeCookiesEnabled: false, youtubeCookiesUpdatedAt: null };
 let settingsWrite = Promise.resolve();
@@ -235,11 +237,16 @@ bot.start(async ctx => {
 bot.command('language', ctx => ctx.reply('Choose language / زبان را انتخاب کن:', languageKeyboard()));
 bot.command('cancel', ctx => {
   const id = String(ctx.chat.id);
-  const queuedIndex = jobQueue.findIndex(job => job.id === id);
-  if (queuedIndex >= 0) { jobQueue.splice(queuedIndex, 1); queuedChats.delete(id); }
+  const before = jobQueue.length;
+  for (let i = jobQueue.length - 1; i >= 0; i--) {
+    if (jobQueue[i].chatId === id) jobQueue.splice(i, 1);
+  }
+  for (const [requestId, request] of pendingSelections) {
+    if (request.chatId === id) pendingSelections.delete(requestId);
+  }
   pendingUrl.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id); soundCloudQuality.delete(ctx.chat.id);
   pendingChats.delete(id);
-  return ctx.reply('لغو شد. / Cancelled.');
+  return ctx.reply('درخواست‌های در صف و انتخاب‌نشده لغو شدند. دانلودهای در حال اجرا متوقف نمی‌شوند. / Queued and unselected requests cancelled; active downloads continue.');
 });
 bot.command('status', ctx => isAdmin(ctx) ? ctx.reply('YIS Downloader is online. / ربات فعال است.\nTelegram API: ' + (process.env.TELEGRAM_API_ROOT || 'official') + '\nMax file: ' + config.maxFileSizeMb + ' MB\nActive downloads: ' + activeDownloadJobs + '/' + maxConcurrentJobs + '\nQueued downloads: ' + jobQueue.length + '/' + maxQueuedJobs) : ctx.reply('Not authorized.'));
 bot.command('admins', ctx => {
@@ -564,27 +571,37 @@ bot.action('fj_check', async ctx => {
 });
 bot.action(/^l_(fa|en)$/, async ctx => { lang.set(ctx.chat.id,ctx.match[1]); await ctx.answerCbQuery(); return ctx.reply(t(ctx).welcome); });
 
-bot.action(/^a_audio$/, async ctx => {
-  audioChoice.set(ctx.chat.id,true);
-  await ctx.answerCbQuery('🎵 دانلود صدای ویدیو شروع می‌شود.');
-  await ctx.reply('🎵 در حال دریافت صدای ویدیوی YouTube هستم؛ لطفاً منتظر بمان…');
-  return processLink(ctx,pendingUrl.get(ctx.chat.id));
+bot.action(/^q_([a-f0-9]{10})_(240p|360p|480p|720p|1080p)$/, async ctx => {
+  const [, requestId, selectedQuality] = ctx.match;
+  const request = pendingSelections.get(requestId);
+  if (!request || request.chatId !== String(ctx.chat.id) || request.platform !== 'youtube') {
+    await ctx.answerCbQuery('این درخواست منقضی شده یا متعلق به شما نیست.');
+    return;
+  }
+  pendingSelections.delete(requestId);
+  await ctx.answerCbQuery('کیفیت انتخاب شد؛ درخواست وارد صف شد.');
+  return scheduleDownloadJob(ctx, request.chatId, () => executeMediaRequest(request, { quality: selectedQuality, audio: false }));
 });
-bot.action(/^q_(240p|360p|480p|720p|1080p)$/, async ctx => {
-  quality.set(ctx.chat.id,ctx.match[1]);
-  audioChoice.set(ctx.chat.id,false);
-  await ctx.answerCbQuery('کیفیت انتخاب شد؛ دانلود شروع می‌شود.');
-  await ctx.reply('🎬 کیفیت ' + ctx.match[1] + ' انتخاب شد. در حال دانلود ویدیوی YouTube هستم؛ لطفاً منتظر بمان…');
-  return processLink(ctx,pendingUrl.get(ctx.chat.id));
+bot.action(/^a_audio_([a-f0-9]{10})$/, async ctx => {
+  const request = pendingSelections.get(ctx.match[1]);
+  if (!request || request.chatId !== String(ctx.chat.id) || request.platform !== 'youtube') {
+    await ctx.answerCbQuery('این درخواست منقضی شده یا متعلق به شما نیست.');
+    return;
+  }
+  pendingSelections.delete(ctx.match[1]);
+  await ctx.answerCbQuery('درخواست صوتی وارد صف شد.');
+  return scheduleDownloadJob(ctx, request.chatId, () => executeMediaRequest(request, { audio: true }));
 });
-bot.action(/^scq_(128|320)$/, async ctx => {
-  const bitrate = Number(ctx.match[1]);
-  soundCloudQuality.set(ctx.chat.id, bitrate);
-  await ctx.answerCbQuery('🎵 انتخابت ثبت شد؛ دانلود آهنگ شروع می‌شود.');
-  await ctx.reply(bitrate === 128
-    ? '🎵 درخواستت ثبت شد. در حال دانلود آهنگ SoundCloud با کیفیت 128 kbps هستم؛ لطفاً کمی منتظر بمان…'
-    : '🎧 درخواستت ثبت شد. در حال دانلود آهنگ SoundCloud با کیفیت 320 kbps هستم؛ لطفاً کمی منتظر بمان…');
-  return processLink(ctx,pendingUrl.get(ctx.chat.id));
+bot.action(/^scq_([a-f0-9]{10})_(128|320)$/, async ctx => {
+  const request = pendingSelections.get(ctx.match[1]);
+  if (!request || request.chatId !== String(ctx.chat.id) || request.platform !== 'soundcloud') {
+    await ctx.answerCbQuery('این درخواست منقضی شده یا متعلق به شما نیست.');
+    return;
+  }
+  pendingSelections.delete(ctx.match[1]);
+  const bitrate = Number(ctx.match[2]);
+  await ctx.answerCbQuery('کیفیت ثبت شد؛ درخواست وارد صف شد.');
+  return scheduleDownloadJob(ctx, request.chatId, () => executeMediaRequest(request, { bitrate }));
 });
 
 async function uploadMedia(ctx, file, title, platformName, qualityValue) {
@@ -613,13 +630,11 @@ async function uploadMedia(ctx, file, title, platformName, qualityValue) {
 
 async function runScheduledJob(job) {
   activeDownloadJobs++;
-  busy.add(job.id);
   try { await job.run(); }
   catch (error) {
-    console.error('Queued download job failed:', error.message);
-    await job.ctx.reply('پردازش درخواست انجام نشد. / The queued job failed.').catch(() => {});
+    console.error('Download job failed:', error.message);
+    await job.ctx.reply('پردازش درخواست انجام نشد. / The download job failed.').catch(() => {});
   } finally {
-    busy.delete(job.id);
     activeDownloadJobs--;
     startNextQueuedJob();
   }
@@ -627,104 +642,112 @@ async function runScheduledJob(job) {
 function startNextQueuedJob() {
   while (activeDownloadJobs < maxConcurrentJobs && jobQueue.length) {
     const next = jobQueue.shift();
-    queuedChats.delete(next.id);
     void runScheduledJob(next);
   }
 }
-async function scheduleDownloadJob(ctx, id, run) {
-  if (busy.has(id) || queuedChats.has(id) || pendingChats.has(id)) return ctx.reply(t(ctx).busy);
-  const job = { ctx, id, run };
+async function scheduleDownloadJob(ctx, chatId, run) {
+  const job = { ctx, chatId: String(chatId), run, requestId: crypto.randomBytes(5).toString('hex') };
   if (activeDownloadJobs < maxConcurrentJobs) {
-    // Never await a long download inside a Telegraf update handler: polling processes updates sequentially.
-    // Start the bounded worker in the background so /report and admin commands remain responsive.
     void runScheduledJob(job);
     return ctx.reply(getLang(ctx) === 'fa'
-      ? '✅ درخواستت ثبت شد و پردازش دانلود شروع شد. نتیجه را همین‌جا دریافت می‌کنی.'
-      : '✅ Your request is accepted and downloading has started. I will send the result here.');
+      ? '✅ درخواستت ثبت شد و پردازش شروع شد. نتیجه را همین‌جا دریافت می‌کنی.'
+      : '✅ Your request is accepted and processing has started. I will send the result here.');
   }
   if (jobQueue.length >= maxQueuedJobs) {
     return ctx.reply('صف دانلود پر است؛ کمی بعد دوباره تلاش کن. / Download queue is full. Try again later.');
   }
-  queuedChats.add(id);
   jobQueue.push(job);
   return ctx.reply('⏳ درخواستت در صف دانلود قرار گرفت. جایگاه: ' + jobQueue.length + ' / Your download is queued. Position: ' + jobQueue.length);
 }
 
-async function processLink(ctx,url) {
-  if (!url) return;
-  const id = String(ctx.chat.id);
-  if (busy.has(id) || queuedChats.has(id)) return ctx.reply(t(ctx).busy);
-  let safe, isYt;
-  try {
-    safe = assertSupportedUrl(url);
-    const host = new URL(safe).hostname.replace(/^www\./,'');
-    isYt = ['youtube.com','m.youtube.com','youtu.be','music.youtube.com'].includes(host);
-    var isSc = ['soundcloud.com','m.soundcloud.com','on.soundcloud.com'].includes(host);
-    var isIg = ['instagram.com','m.instagram.com'].includes(host);
-  } catch { return ctx.reply(t(ctx).bad); }
-  if (isIg && isInstagramProfileUrl(safe)) {
-    return scheduleDownloadJob(ctx, id, async () => {
-      try {
-        await ctx.reply(t(ctx).working);
-        const profile = await getInstagramProfile(safe,config);
-        const fa = getLang(ctx) === 'fa';
-        const lines = [fa ? '📸 اطلاعات پروفایل اینستاگرام' : '📸 Instagram profile', '👤 @'+profile.username];
-        if (profile.name) lines.push((fa ? 'نام: ' : 'Name: ')+profile.name);
-        if (profile.followers != null) lines.push((fa ? 'دنبال‌کننده‌ها: ' : 'Followers: ')+profile.followers);
-        if (profile.posts != null) lines.push((fa ? 'تعداد پست‌ها: ' : 'Posts: ')+profile.posts);
-        if (profile.following != null) lines.push((fa ? 'دنبال‌شوندگان: ' : 'Following: ')+profile.following);
-        if (profile.is_private != null) lines.push((fa ? 'خصوصی: ' : 'Private: ')+(profile.is_private ? 'بله' : 'خیر'));
-        if (profile.is_verified) lines.push(fa ? 'تأییدشده: بله' : 'Verified: Yes');
-        if (profile.biography || profile.description) lines.push('\n'+(profile.biography || profile.description).slice(0,700));
-        lines.push(fa ? '\nبرای دانلود، لینک مستقیم یک Reel یا Post را ارسال کن.' : '\nTo download media, send a direct Reel or Post URL.');
-        const caption = lines.join('\n');
-        if (profile.thumbnail) return ctx.replyWithPhoto(profile.thumbnail,{caption:caption.slice(0,1000)});
-        return ctx.reply(caption);
-      } catch (e) { return ctx.reply(t(ctx).fail+'\n'+String(e.message).slice(0,700)); }
-    });
-  }
-  if (isIg) {
-    await ctx.reply(getLang(ctx) === 'fa'
-      ? '📸 لینک Instagram شناسایی شد؛ در حال دریافت محتوای Reel یا Post هستم. لطفاً منتظر بمان…'
-      : '📸 Instagram link detected. Downloading the Reel or Post now; please wait…');
-  }
-  if (isSc && !soundCloudQuality.has(ctx.chat.id)) {
-    pendingChats.add(id);
-    pendingUrl.set(ctx.chat.id,safe);
-    return ctx.reply('🎧 کیفیت خروجی آهنگ SoundCloud را انتخاب کن:\n\n128 kbps — حجم کمتر\n320 kbps — حجم بالاتر؛ اگر منبع کیفیت پایین‌تری داشته باشد، تبدیل به 320 کیفیت واقعی را افزایش نمی‌دهد.', Markup.inlineKeyboard([[Markup.button.callback('🎵 MP3 128 kbps','scq_128')],[Markup.button.callback('🎧 MP3 320 kbps','scq_320')]]));
-  }
-  if (isYt && audioChoice.get(ctx.chat.id) !== true && !quality.has(ctx.chat.id)) {
-    pendingChats.add(id);
-    pendingUrl.set(ctx.chat.id,safe);
-    return ctx.reply(t(ctx).quality,Markup.inlineKeyboard([
-      ['240p','360p'],['480p','720p'],['1080p']
-    ].map(row => row.map(q => Markup.button.callback('🎞 '+q,'q_'+q))).concat([
-      [Markup.button.callback('🎵 فقط صدای ویدیو','a_audio')]
-    ])));
-  }
-  pendingChats.delete(id);
-  return scheduleDownloadJob(ctx, id, async () => {
+async function executeMediaRequest(request, options = {}) {
+  const { ctx, url, isYt, isSc, isIg } = request;
   let result;
   try {
+    await ctx.reply(getLang(ctx) === 'fa' ? '⏬ پردازش درخواستت شروع شد…' : '⏬ Your request is now processing…');
     const downloadConfig = isYt ? { ...config, youtubeUseCookies: settings.youtubeCookiesEnabled && await hasYoutubeCookies() } : config;
-    if (isYt && audioChoice.get(ctx.chat.id) === true) {
-      result = await downloadYouTubeAudio(safe,downloadConfig);
+    if (isYt && options.audio) {
+      result = await downloadYouTubeAudio(url, downloadConfig);
+    } else if (isYt) {
+      result = await downloadYouTube(url, options.quality || '720p', downloadConfig);
+    } else if (isIg) {
+      result = await downloadInstagram(url, downloadConfig);
     } else {
-      result = isYt ? await downloadYouTube(safe,quality.get(ctx.chat.id) || '720p',downloadConfig) : (isIg ? await downloadInstagram(safe,downloadConfig) : await downloadSoundCloud(safe,downloadConfig,soundCloudQuality.get(ctx.chat.id) || 320));
+      result = await downloadSoundCloud(url, downloadConfig, options.bitrate || 320);
     }
     const mediaFiles = Array.isArray(result.files) ? result.files : [result.file];
-    const platformName = isYt ? (audioChoice.get(ctx.chat.id) === true ? 'YouTube Audio' : 'YouTube Video') : (isIg ? 'Instagram' : 'SoundCloud');
+    const platformName = isYt ? (options.audio ? 'YouTube Audio' : 'YouTube Video') : (isIg ? 'Instagram' : 'SoundCloud');
     for (let i = 0; i < mediaFiles.length; i++) {
       const itemTitle = i === 0 ? (result.title || 'Media') : ((result.title || platformName) + ' (' + (i + 1) + '/' + mediaFiles.length + ')');
-      await uploadMedia(ctx, mediaFiles[i], itemTitle, platformName, quality.get(ctx.chat.id));
-      await analytics.record(ctx, 'success', { platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud', url: safe, title: itemTitle, quality: isYt ? (audioChoice.get(ctx.chat.id) === true ? 'audio' : quality.get(ctx.chat.id) || '720p') : isSc ? (soundCloudQuality.get(ctx.chat.id) || 320) + ' kbps' : null });
+      await uploadMedia(ctx, mediaFiles[i], itemTitle, platformName, options.quality);
+      await analytics.record(ctx, 'success', {
+        platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud',
+        url, title: itemTitle,
+        quality: isYt ? (options.audio ? 'audio' : options.quality || '720p') : isSc ? (options.bitrate || 320) + ' kbps' : null
+      });
     }
-  } catch (e) { await analytics.record(ctx, 'failure', { platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud', url: safe, status: 'failed' }).catch(() => {}); await ctx.reply(t(ctx).fail + '\n' + String(e.message).slice(0,900)); }
-  finally {
-    if (result) await result.cleanup().catch(() => {});
-    pendingUrl.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id); soundCloudQuality.delete(ctx.chat.id); pendingChats.delete(id);
+  } catch (error) {
+    await analytics.record(ctx, 'failure', { platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud', url, status: 'failed' }).catch(() => {});
+    await ctx.reply(t(ctx).fail + '\n' + String(error.message).slice(0, 900)).catch(() => {});
+  } finally {
+    if (result && result.cleanup) await result.cleanup().catch(() => {});
   }
-  });
+}
+
+async function processLink(ctx, url) {
+  if (!url) return;
+  let safe;
+  try { safe = assertSupportedUrl(url); }
+  catch { return ctx.reply(t(ctx).bad); }
+  const host = new URL(safe).hostname.toLowerCase().replace(/^www\./, '');
+  const isYt = ['youtube.com','m.youtube.com','youtu.be','music.youtube.com'].includes(host);
+  const isSc = ['soundcloud.com','m.soundcloud.com','on.soundcloud.com'].includes(host);
+  const isIg = ['instagram.com','m.instagram.com'].includes(host);
+  const chatId = String(ctx.chat.id);
+  const request = { ctx, chatId, url: safe, isYt, isSc, isIg, platform: isYt ? 'youtube' : isSc ? 'soundcloud' : 'instagram' };
+
+  if (isIg && isInstagramProfileUrl(safe)) {
+    return scheduleDownloadJob(ctx, chatId, async () => {
+      try {
+        await ctx.reply(t(ctx).working);
+        const profile = await getInstagramProfile(safe, config);
+        const fa = getLang(ctx) === 'fa';
+        const lines = [fa ? '📸 اطلاعات پروفایل اینستاگرام' : '📸 Instagram profile', '👤 @' + profile.username];
+        if (profile.name) lines.push((fa ? 'نام: ' : 'Name: ') + profile.name);
+        if (profile.followers != null) lines.push((fa ? 'دنبال‌کننده‌ها: ' : 'Followers: ') + profile.followers);
+        if (profile.posts != null) lines.push((fa ? 'تعداد پست‌ها: ' : 'Posts: ') + profile.posts);
+        if (profile.following != null) lines.push((fa ? 'دنبال‌شوندگان: ' : 'Following: ') + profile.following);
+        if (profile.is_private != null) lines.push((fa ? 'خصوصی: ' : 'Private: ') + (profile.is_private ? 'بله' : 'خیر'));
+        if (profile.is_verified) lines.push(fa ? 'تأییدشده: بله' : 'Verified: Yes');
+        if (profile.biography || profile.description) lines.push('\n' + (profile.biography || profile.description).slice(0, 700));
+        lines.push(fa ? '\nبرای دانلود، لینک مستقیم یک Reel یا Post را ارسال کن.' : '\nTo download media, send a direct Reel or Post URL.');
+        const caption = lines.join('\n');
+        if (profile.thumbnail) return ctx.replyWithPhoto(profile.thumbnail, { caption: caption.slice(0, 1000) });
+        return ctx.reply(caption);
+      } catch (error) { return ctx.reply(t(ctx).fail + '\n' + String(error.message).slice(0, 700)); }
+    });
+  }
+
+  if (isSc || isYt) {
+    const requestId = crypto.randomBytes(5).toString('hex');
+    pendingSelections.set(requestId, request);
+    if (isSc) {
+      return ctx.reply('🎧 کیفیت خروجی آهنگ SoundCloud را برای این درخواست انتخاب کن:', Markup.inlineKeyboard([
+        [Markup.button.callback('🎵 MP3 128 kbps', 'scq_' + requestId + '_128')],
+        [Markup.button.callback('🎧 MP3 320 kbps', 'scq_' + requestId + '_320')]
+      ]));
+    }
+    return ctx.reply(t(ctx).quality, Markup.inlineKeyboard([
+      ['240p','360p'], ['480p','720p'], ['1080p']
+    ].map(row => row.map(q => Markup.button.callback('🎞 ' + q, 'q_' + requestId + '_' + q))).concat([
+      [Markup.button.callback('🎵 فقط صدای ویدیو', 'a_audio_' + requestId)]
+    ])));
+  }
+
+  if (isIg) {
+    return scheduleDownloadJob(ctx, chatId, () => executeMediaRequest(request));
+  }
+  return ctx.reply(t(ctx).bad);
 }
 bot.on('text', async ctx => {
   const value = ctx.message.text.trim();
@@ -820,9 +843,6 @@ bot.on('text', async ctx => {
   const urlMatch = value.match(/https?:\/\/[^\s<>]+/i);
   const submittedUrl = urlMatch ? urlMatch[0].replace(/[),.!?]+$/, '') : value;
   const id = String(ctx.chat.id);
-  if (busy.has(id) || queuedChats.has(id) || pendingChats.has(id) || pendingUrl.has(ctx.chat.id)) {
-    return ctx.reply(getLang(ctx) === 'fa' ? '⏳ درخواست قبلی‌ات هنوز در حال انجام یا انتخاب کیفیت است. لطفاً صبر کن تا فایل قبلی تحویل داده شود؛ بعد لینک بعدی را بفرست.\n\nبرای لغو درخواست در صف: /cancel' : '⏳ Your previous request is still processing or waiting for quality selection. Please wait until it is delivered before sending another link.\n\nTo cancel a queued request: /cancel');
-  }
   try {
     const safe = assertSupportedUrl(submittedUrl);
     const host = new URL(safe).hostname.replace(/^www\./,'');
