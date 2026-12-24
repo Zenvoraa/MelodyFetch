@@ -31,11 +31,8 @@ const config = {
 };
 const adminAccess = createAdminAccess(dataDir, process.env.ADMIN_CHAT_IDS || '');
 const bot = new Telegraf(token, { telegram: { apiRoot: process.env.TELEGRAM_API_ROOT || 'http://127.0.0.1:8081' } });
-const busy = new Set();
-const queuedChats = new Set();
 const pendingSelections = new Map();
 const crypto = require('node:crypto');
-const pendingChats = new Set();
 const jobQueue = [];
 const requestWindows = new Map();
 const requestCooldowns = new Map();
@@ -52,7 +49,7 @@ const pendingCookieTextTimers = new Map();
 const pendingInstagramCookieTextTimers = new Map();
 const maxConcurrentJobs = Math.max(1, Math.min(5, Number(process.env.MAX_CONCURRENT_JOBS || 3)));
 const maxQueuedJobs = Math.max(1, Math.min(100, Number(process.env.MAX_QUEUED_JOBS || 50)));
-const lang = new Map(), pendingUrl = new Map(), quality = new Map(), audioChoice = new Map(), soundCloudQuality = new Map();
+const lang = new Map();
 let settings = { forceJoinEnabled: false, channels: [], youtubeCookiesEnabled: false, youtubeCookiesUpdatedAt: null };
 let settingsWrite = Promise.resolve();
 
@@ -237,15 +234,12 @@ bot.start(async ctx => {
 bot.command('language', ctx => ctx.reply('Choose language / زبان را انتخاب کن:', languageKeyboard()));
 bot.command('cancel', ctx => {
   const id = String(ctx.chat.id);
-  const before = jobQueue.length;
   for (let i = jobQueue.length - 1; i >= 0; i--) {
     if (jobQueue[i].chatId === id) jobQueue.splice(i, 1);
   }
   for (const [requestId, request] of pendingSelections) {
     if (request.chatId === id) pendingSelections.delete(requestId);
   }
-  pendingUrl.delete(ctx.chat.id); quality.delete(ctx.chat.id); audioChoice.delete(ctx.chat.id); soundCloudQuality.delete(ctx.chat.id);
-  pendingChats.delete(id);
   return ctx.reply('درخواست‌های در صف و انتخاب‌نشده لغو شدند. دانلودهای در حال اجرا متوقف نمی‌شوند. / Queued and unselected requests cancelled; active downloads continue.');
 });
 bot.command('status', ctx => isAdmin(ctx) ? ctx.reply('YIS Downloader is online. / ربات فعال است.\nTelegram API: ' + (process.env.TELEGRAM_API_ROOT || 'official') + '\nMax file: ' + config.maxFileSizeMb + ' MB\nActive downloads: ' + activeDownloadJobs + '/' + maxConcurrentJobs + '\nQueued downloads: ' + jobQueue.length + '/' + maxQueuedJobs) : ctx.reply('Not authorized.'));
@@ -648,6 +642,7 @@ function startNextQueuedJob() {
 async function scheduleDownloadJob(ctx, chatId, run) {
   const job = { ctx, chatId: String(chatId), run, requestId: crypto.randomBytes(5).toString('hex') };
   if (activeDownloadJobs < maxConcurrentJobs) {
+    // Detach workers from Telegraf polling so every incoming user's update is handled immediately.
     void runScheduledJob(job);
     return ctx.reply(getLang(ctx) === 'fa'
       ? '✅ درخواستت ثبت شد و پردازش شروع شد. نتیجه را همین‌جا دریافت می‌کنی.'
