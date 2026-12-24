@@ -18,7 +18,7 @@ test('Local Telegram Bot API is configured with private localhost binding and cr
 test('large media is sent directly as playable Telegram video or audio without an archive', () => {
   const app = read('src/index.js');
   assert.match(app, /apiRoot: process\.env\.TELEGRAM_API_ROOT \|\| 'http:\/\/127\.0\.0\.1:8081'/);
-  assert.match(app, /await uploadMedia\(ctx, mediaFiles\[i\], itemTitle, platformName, quality\.get\(ctx\.chat\.id\)\)/);
+  assert.match(app, /await uploadMedia\(ctx, mediaFiles\[i\], itemTitle, platformName, options\.quality\)/);
   assert.match(app, /replyWithVideo\(\{ source: file, filename \}, \{ caption, parse_mode: 'HTML', supports_streaming: true \}\)/);
   assert.match(app, /replyWithAudio\(\{ source: file, filename \}/);
   assert.doesNotMatch(app, /uploadAndRemember|saveUploadedFileRecord|file-cache\.json|\/myfiles|item\.fileId/);
