@@ -28,7 +28,7 @@ test('each request has its own quality-selection token, so one user can submit m
 
 test('jobs are queued independently and do not lock other users or the same user', () => {
   assert.match(source, /async function scheduleDownloadJob\(ctx, chatId, run\)/);
-  assert.match(source, /const job = \{ ctx, chatId: String\(chatId\), run,/);
+  assert.match(source, /const job = \\{ ctx, chatId: String\\(chatId\\), userId: String\\(ctx\\.from\\.id\\), run,/);
   assert.doesNotMatch(source, /if \(busy\.has\(id\) \|\| queuedChats\.has\(id\)\) return ctx\.reply/);
 });
 
