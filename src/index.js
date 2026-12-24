@@ -235,10 +235,10 @@ bot.command('language', ctx => ctx.reply('Choose language / زبان را انت
 bot.command('cancel', ctx => {
   const id = String(ctx.chat.id);
   for (let i = jobQueue.length - 1; i >= 0; i--) {
-    if (jobQueue[i].chatId === id) jobQueue.splice(i, 1);
+    if (jobQueue[i].chatId === id && jobQueue[i].userId === String(ctx.from.id)) jobQueue.splice(i, 1);
   }
   for (const [requestId, request] of pendingSelections) {
-    if (request.chatId === id) pendingSelections.delete(requestId);
+    if (request.chatId === id && request.userId === String(ctx.from.id)) pendingSelections.delete(requestId);
   }
   return ctx.reply('درخواست‌های در صف و انتخاب‌نشده لغو شدند. دانلودهای در حال اجرا متوقف نمی‌شوند. / Queued and unselected requests cancelled; active downloads continue.');
 });
@@ -568,7 +568,7 @@ bot.action(/^l_(fa|en)$/, async ctx => { lang.set(ctx.chat.id,ctx.match[1]); awa
 bot.action(/^q_([a-f0-9]{10})_(240p|360p|480p|720p|1080p)$/, async ctx => {
   const [, requestId, selectedQuality] = ctx.match;
   const request = pendingSelections.get(requestId);
-  if (!request || request.chatId !== String(ctx.chat.id) || request.platform !== 'youtube') {
+  if (!request || request.chatId !== String(ctx.chat.id) || request.userId !== String(ctx.from.id) || request.platform !== 'youtube') {
     await ctx.answerCbQuery('این درخواست منقضی شده یا متعلق به شما نیست.');
     return;
   }
@@ -588,7 +588,7 @@ bot.action(/^a_audio_([a-f0-9]{10})$/, async ctx => {
 });
 bot.action(/^scq_([a-f0-9]{10})_(128|320)$/, async ctx => {
   const request = pendingSelections.get(ctx.match[1]);
-  if (!request || request.chatId !== String(ctx.chat.id) || request.platform !== 'soundcloud') {
+  if (!request || request.chatId !== String(ctx.chat.id) || request.userId !== String(ctx.from.id) || request.platform !== 'soundcloud') {
     await ctx.answerCbQuery('این درخواست منقضی شده یا متعلق به شما نیست.');
     return;
   }
@@ -640,7 +640,7 @@ function startNextQueuedJob() {
   }
 }
 async function scheduleDownloadJob(ctx, chatId, run) {
-  const job = { ctx, chatId: String(chatId), run, requestId: crypto.randomBytes(5).toString('hex') };
+  const job = { ctx, chatId: String(chatId), userId: String(ctx.from.id), run, requestId: crypto.randomBytes(5).toString('hex') };
   if (activeDownloadJobs < maxConcurrentJobs) {
     // Detach workers from Telegraf polling so every incoming user's update is handled immediately.
     void runScheduledJob(job);
@@ -699,7 +699,7 @@ async function processLink(ctx, url) {
   const isSc = ['soundcloud.com','m.soundcloud.com','on.soundcloud.com'].includes(host);
   const isIg = ['instagram.com','m.instagram.com'].includes(host);
   const chatId = String(ctx.chat.id);
-  const request = { ctx, chatId, url: safe, isYt, isSc, isIg, platform: isYt ? 'youtube' : isSc ? 'soundcloud' : 'instagram' };
+  const request = { ctx, chatId, userId: String(ctx.from.id), url: safe, isYt, isSc, isIg, platform: isYt ? 'youtube' : isSc ? 'soundcloud' : 'instagram' };
 
   if (isIg && isInstagramProfileUrl(safe)) {
     return scheduleDownloadJob(ctx, chatId, async () => {
