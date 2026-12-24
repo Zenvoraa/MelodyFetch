@@ -197,7 +197,7 @@ async function showInstagramCookiePanel(ctx) {
   const exists = await hasInstagramCookies();
   return ctx.reply('مدیریت Session اینستاگرام / Instagram Session Manager\n' +
     'فایل: ' + (exists ? 'موجود' : 'وجود ندارد') + '\n\n' +
-    'برای قابلیت‌های نیازمند ورود مانند Story، فایل Netscape cookies.txt را به‌صورت Document بفرست یا متن آن را مستقیم Paste کن. برای متن بلند، آن را در چند پیام بفرست و ربات پس از چند ثانیه توقف ارسال، متن را به‌صورت خودکار کامل و ذخیره می‌کند؛ نیازی به نوشتن END_COOKIES نیست. پیام‌های حاوی کوکی بلافاصله حذف می‌شوند. فقط از Session حسابی استفاده کن که مجاز به مشاهده محتواست؛ آن را در گروه یا چت عمومی نفرست.',
+    'برای قابلیت‌های نیازمند ورود مانند Story، فایل Netscape cookies.txt را به‌صورت Document بفرست یا متن آن را مستقیم Paste کن. برای متن بلند، آن را در چند پیام بفرست و ربات پس از ۸ ثانیه توقف ارسال، متن را به‌صورت خودکار اعتبارسنجی و ذخیره می‌کند؛ نیازی به نوشتن END_COOKIES نیست. پیام‌های حاوی کوکی بلافاصله حذف می‌شوند. فقط از Session حسابی استفاده کن که مجاز به مشاهده محتواست؛ آن را در گروه یا چت عمومی نفرست.',
     Markup.inlineKeyboard([
       [Markup.button.callback('📤 ارسال یا جایگزینی Session / Upload','ic_upload')],
       [Markup.button.callback('🗑 حذف Session / Delete','ic_delete')]
@@ -212,7 +212,7 @@ async function showYoutubeCookiePanel(ctx) {
     'فایل: ' + (exists ? 'موجود' : 'وجود ندارد') + '\n' +
     'استفاده: ' + (enabled ? 'فعال' : 'غیرفعال') + '\n' +
     'آخرین بارگذاری: ' + updated + '\n\n' +
-    'برای افزودن یا جایگزینی، فایل cookies.txt را بفرست یا متن کوکی Netscape را Paste کن. برای متن بلند، آن را در چند پیام بفرست و ربات پس از چند ثانیه توقف ارسال، متن را به‌صورت خودکار کامل و ذخیره می‌کند؛ نیازی به نوشتن END_COOKIES نیست. پیام‌های حاوی کوکی بلافاصله حذف می‌شوند.\n' +
+    'برای افزودن یا جایگزینی، فایل cookies.txt را بفرست یا متن کوکی Netscape را Paste کن. برای متن بلند، آن را در چند پیام بفرست و ربات پس از ۸ ثانیه توقف ارسال، متن را به‌صورت خودکار اعتبارسنجی و ذخیره می‌کند؛ نیازی به نوشتن END_COOKIES نیست. پیام‌های حاوی کوکی بلافاصله حذف می‌شوند.\n' +
     'فایل کوکی را در چت عمومی نفرست. محتوای آن در پیام‌ها یا لاگ‌ها نمایش داده نمی‌شود.',
     youtubeCookieKeyboard());
 }
@@ -456,7 +456,7 @@ bot.action(/^ic_(upload|delete)$/, async ctx => {
   if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('فقط در گفت‌وگوی خصوصی فایل را ارسال کن.');
   pendingInstagramCookieUpload.add(String(ctx.from.id));
   pendingInstagramCookieTextParts.set(String(ctx.from.id), []);
-  return ctx.reply('📸 فایل Netscape cookies.txt را به‌صورت Document بفرست یا متن کوکی را مستقیم Paste کن. برای متن بلند، آن را در چند پیام بفرست و ربات پس از چند ثانیه توقف ارسال، متن را به‌صورت خودکار کامل و ذخیره می‌کند؛ نیازی به نوشتن END_COOKIES نیست. پیام‌های حاوی کوکی بلافاصله حذف می‌شوند. حداکثر حجم ۱ مگابایت و فقط در چت خصوصی.');
+  return ctx.reply('📸 فایل Netscape cookies.txt را به‌صورت Document بفرست یا متن کوکی را مستقیم Paste کن. برای متن بلند، آن را در چند پیام بفرست و ربات پس از ۸ ثانیه توقف ارسال، متن را به‌صورت خودکار اعتبارسنجی و ذخیره می‌کند؛ نیازی به نوشتن END_COOKIES نیست. پیام‌های حاوی کوکی بلافاصله حذف می‌شوند. حداکثر حجم ۱ مگابایت و فقط در چت خصوصی.');
 });
 bot.action('adm_yc', async ctx => {
   if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; }
@@ -482,7 +482,7 @@ bot.action(/^yc_(upload|status|on|off|delete)$/, async ctx => {
     if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('برای امنیت حساب، کوکی را فقط در گفت‌وگوی خصوصی با ربات ارسال کن.');
     pendingCookieUpload.add(String(ctx.from.id));
     pendingCookieTextParts.set(String(ctx.from.id), []);
-    return ctx.reply('🍪 فایل cookies.txt را بفرست یا متن کوکی Netscape را Paste کن. برای متن بلند، آن را در چند پیام بفرست و در پیام آخر END_COOKIES را در یک خط جداگانه اضافه کن. پیام‌های حاوی کوکی بلافاصله حذف می‌شوند. فقط در چت خصوصی.');
+    return ctx.reply('🍪 فایل cookies.txt را بفرست یا متن کوکی Netscape را Paste کن. متن کوکی را مستقیم Paste کن؛ اگر در چند پیام ارسال شد، پس از ۸ ثانیه توقف خودکار اعتبارسنجی و ذخیره می‌شود. نیازی به نوشتن END_COOKIES یا عبارت دیگری نیست. پیام‌های حاوی کوکی بلافاصله حذف می‌شوند. فقط در چت خصوصی.');
   }
   if (action === 'on') {
     if (!(await hasYoutubeCookies())) return ctx.reply('ابتدا فایل معتبر cookies.txt را ارسال کن.');
