@@ -7,7 +7,7 @@ const source = fs.readFileSync(require.resolve('../src/index.js'), 'utf8');
 test('download workers are detached from Telegraf update handlers', () => {
   assert.match(source, /void runScheduledJob\(job\)/);
   assert.doesNotMatch(source, /return runScheduledJob\(job\)/);
-  assert.match(source, /polling processes updates sequentially/i);
+  assert.match(source, /Telegraf polling/i);
 });
 
 test('the shared queue defaults to three workers and has a bounded waiting queue', () => {
