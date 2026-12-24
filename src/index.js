@@ -46,6 +46,8 @@ const pendingCookieUpload = new Set();
 const pendingCookieTextParts = new Map();
 const pendingInstagramCookieUpload = new Set();
 const pendingInstagramCookieTextParts = new Map();
+const pendingCookieTextTimers = new Map();
+const pendingInstagramCookieTextTimers = new Map();
 const maxConcurrentJobs = Math.max(1, Math.min(5, Number(process.env.MAX_CONCURRENT_JOBS || 1)));
 const maxQueuedJobs = Math.max(1, Math.min(100, Number(process.env.MAX_QUEUED_JOBS || 20)));
 const lang = new Map(), pendingUrl = new Map(), quality = new Map(), audioChoice = new Map(), soundCloudQuality = new Map();
@@ -195,7 +197,7 @@ async function showInstagramCookiePanel(ctx) {
   const exists = await hasInstagramCookies();
   return ctx.reply('مدیریت Session اینستاگرام / Instagram Session Manager\n' +
     'فایل: ' + (exists ? 'موجود' : 'وجود ندارد') + '\n\n' +
-    'برای قابلیت‌های نیازمند ورود مانند Story، فایل Netscape cookies.txt را به‌صورت Document بفرست یا متن آن را مستقیم Paste کن. برای متن بلند، آن را در چند پیام بفرست و در پیام آخر END_COOKIES را در یک خط جداگانه اضافه کن. پیام‌های حاوی کوکی بلافاصله حذف می‌شوند. فقط از Session حسابی استفاده کن که مجاز به مشاهده محتواست؛ آن را در گروه یا چت عمومی نفرست.',
+    'برای قابلیت‌های نیازمند ورود مانند Story، فایل Netscape cookies.txt را به‌صورت Document بفرست یا متن آن را مستقیم Paste کن. برای متن بلند، آن را در چند پیام بفرست و ربات پس از چند ثانیه توقف ارسال، متن را به‌صورت خودکار کامل و ذخیره می‌کند؛ نیازی به نوشتن END_COOKIES نیست. پیام‌های حاوی کوکی بلافاصله حذف می‌شوند. فقط از Session حسابی استفاده کن که مجاز به مشاهده محتواست؛ آن را در گروه یا چت عمومی نفرست.',
     Markup.inlineKeyboard([
       [Markup.button.callback('📤 ارسال یا جایگزینی Session / Upload','ic_upload')],
       [Markup.button.callback('🗑 حذف Session / Delete','ic_delete')]
@@ -210,7 +212,7 @@ async function showYoutubeCookiePanel(ctx) {
     'فایل: ' + (exists ? 'موجود' : 'وجود ندارد') + '\n' +
     'استفاده: ' + (enabled ? 'فعال' : 'غیرفعال') + '\n' +
     'آخرین بارگذاری: ' + updated + '\n\n' +
-    'برای افزودن یا جایگزینی، فایل cookies.txt را بفرست یا متن کوکی Netscape را Paste کن. برای متن بلند، آن را در چند پیام بفرست و در پیام آخر END_COOKIES را در یک خط جداگانه اضافه کن. پیام‌های حاوی کوکی بلافاصله حذف می‌شوند.\n' +
+    'برای افزودن یا جایگزینی، فایل cookies.txt را بفرست یا متن کوکی Netscape را Paste کن. برای متن بلند، آن را در چند پیام بفرست و ربات پس از چند ثانیه توقف ارسال، متن را به‌صورت خودکار کامل و ذخیره می‌کند؛ نیازی به نوشتن END_COOKIES نیست. پیام‌های حاوی کوکی بلافاصله حذف می‌شوند.\n' +
     'فایل کوکی را در چت عمومی نفرست. محتوای آن در پیام‌ها یا لاگ‌ها نمایش داده نمی‌شود.',
     youtubeCookieKeyboard());
 }
@@ -269,7 +271,7 @@ bot.command('removeadmin', async ctx => {
   } catch (error) { return ctx.reply('حذف ادمین انجام نشد: ' + error.message); }
 });
 bot.command('youtube_cookies', ctx => !isAdmin(ctx) ? ctx.reply('Not authorized.') : showYoutubeCookiePanel(ctx));
-bot.command('cancel_cookies', ctx => { if (!isAdmin(ctx)) return ctx.reply('Not authorized.'); const id = String(ctx.from.id); pendingCookieUpload.delete(id); pendingCookieTextParts.delete(id); pendingInstagramCookieUpload.delete(id); pendingInstagramCookieTextParts.delete(id); return ctx.reply('ارسال کوکی لغو شد.'); });
+bot.command('cancel_cookies', ctx => { if (!isAdmin(ctx)) return ctx.reply('Not authorized.'); const id = String(ctx.from.id); pendingCookieUpload.delete(id); pendingCookieTextParts.delete(id); pendingInstagramCookieUpload.delete(id); pendingInstagramCookieTextParts.delete(id); clearTimeout(pendingCookieTextTimers.get(id)); pendingCookieTextTimers.delete(id); clearTimeout(pendingInstagramCookieTextTimers.get(id)); pendingInstagramCookieTextTimers.delete(id); return ctx.reply('ارسال کوکی لغو شد.'); });
 bot.command('instagram_cookies', ctx => !isAdmin(ctx) ? ctx.reply('Not authorized.') : showInstagramCookiePanel(ctx));
 
 function adminKeyboard(owner = false) {
@@ -454,7 +456,7 @@ bot.action(/^ic_(upload|delete)$/, async ctx => {
   if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('فقط در گفت‌وگوی خصوصی فایل را ارسال کن.');
   pendingInstagramCookieUpload.add(String(ctx.from.id));
   pendingInstagramCookieTextParts.set(String(ctx.from.id), []);
-  return ctx.reply('📸 فایل Netscape cookies.txt را به‌صورت Document بفرست یا متن کوکی را مستقیم Paste کن. برای متن بلند، آن را در چند پیام بفرست و در پیام آخر END_COOKIES را در یک خط جداگانه قرار بده. پیام‌های حاوی کوکی بلافاصله حذف می‌شوند. حداکثر حجم ۱ مگابایت و فقط در چت خصوصی.');
+  return ctx.reply('📸 فایل Netscape cookies.txt را به‌صورت Document بفرست یا متن کوکی را مستقیم Paste کن. برای متن بلند، آن را در چند پیام بفرست و ربات پس از چند ثانیه توقف ارسال، متن را به‌صورت خودکار کامل و ذخیره می‌کند؛ نیازی به نوشتن END_COOKIES نیست. پیام‌های حاوی کوکی بلافاصله حذف می‌شوند. حداکثر حجم ۱ مگابایت و فقط در چت خصوصی.');
 });
 bot.action('adm_yc', async ctx => {
   if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; }
@@ -734,23 +736,39 @@ bot.on('text', async ctx => {
     if (!deleted) {
       pendingCookieUpload.delete(cookieUserId);
       pendingCookieTextParts.delete(cookieUserId);
+      clearTimeout(pendingCookieTextTimers.get(cookieUserId));
+      pendingCookieTextTimers.delete(cookieUserId);
       return ctx.reply('⚠️ پیام حاوی کوکی حذف نشد؛ برای امنیت، آن را دستی از چت پاک کن و سپس دوباره ارسال کن.');
     }
     const parts = pendingCookieTextParts.get(cookieUserId) || [];
-    const finalChunk = /(?:^|\n)\s*END_COOKIES\s*$/i.test(value);
-    const chunk = value.replace(/(?:^|\n)\s*END_COOKIES\s*$/i, '').trim();
+    const finalChunk = /(?:^|\\n)\\s*END_COOKIES\\s*$/i.test(value);
+    const chunk = value.replace(/(?:^|\\n)\\s*END_COOKIES\\s*$/i, '').trim();
     if (chunk) parts.push(chunk);
-    const combinedBytes = Buffer.byteLength(parts.join('\n'), 'utf8');
-    if (combinedBytes > 1024 * 1024) {
+    if (Buffer.byteLength(parts.join('\\n'), 'utf8') > 1024 * 1024) {
       pendingCookieUpload.delete(cookieUserId);
       pendingCookieTextParts.delete(cookieUserId);
+      clearTimeout(pendingCookieTextTimers.get(cookieUserId));
+      pendingCookieTextTimers.delete(cookieUserId);
       return ctx.reply('❌ حجم متن کوکی از ۱ مگابایت بیشتر شد؛ ارسال لغو شد.');
     }
     pendingCookieTextParts.set(cookieUserId, parts);
-    if (!finalChunk) return ctx.reply('✅ بخش دریافت شد و پیام حذف شد. اگر ادامه دارد، بخش بعدی را بفرست؛ در پیام آخر END_COOKIES را در یک خط جداگانه قرار بده.');
-    pendingCookieUpload.delete(cookieUserId);
-    pendingCookieTextParts.delete(cookieUserId);
-    return saveYoutubeCookieText(ctx, parts.join('\n'));
+    clearTimeout(pendingCookieTextTimers.get(cookieUserId));
+    if (finalChunk) {
+      pendingCookieUpload.delete(cookieUserId);
+      pendingCookieTextParts.delete(cookieUserId);
+      pendingCookieTextTimers.delete(cookieUserId);
+      return saveYoutubeCookieText(ctx, parts.join('\\n'));
+    }
+    await ctx.reply('✅ دریافت شد. اگر بخش دیگری بفرستی، به متن اضافه می‌کنم؛ پس از پایان ارسال، حدود ۸ ثانیه صبر می‌کنم و خودکار ذخیره می‌کنم.');
+    pendingCookieTextTimers.set(cookieUserId, setTimeout(async () => {
+      const current = pendingCookieTextParts.get(cookieUserId);
+      if (!pendingCookieUpload.has(cookieUserId) || !current) return;
+      pendingCookieUpload.delete(cookieUserId);
+      pendingCookieTextParts.delete(cookieUserId);
+      pendingCookieTextTimers.delete(cookieUserId);
+      await saveYoutubeCookieText(ctx, current.join('\\n'));
+    }, 8000));
+    return;
   }
   if (pendingInstagramCookieUpload.has(cookieUserId) && isAdmin(ctx) && ctx.chat.type === 'private' && !value.startsWith('/')) {
     let deleted = false;
@@ -759,23 +777,39 @@ bot.on('text', async ctx => {
     if (!deleted) {
       pendingInstagramCookieUpload.delete(cookieUserId);
       pendingInstagramCookieTextParts.delete(cookieUserId);
+      clearTimeout(pendingInstagramCookieTextTimers.get(cookieUserId));
+      pendingInstagramCookieTextTimers.delete(cookieUserId);
       return ctx.reply('⚠️ پیام حاوی Session اینستاگرام حذف نشد؛ برای امنیت، آن را دستی از چت پاک کن و سپس دوباره ارسال کن.');
     }
     const parts = pendingInstagramCookieTextParts.get(cookieUserId) || [];
-    const finalChunk = /(?:^|\n)\s*END_COOKIES\s*$/i.test(value);
-    const chunk = value.replace(/(?:^|\n)\s*END_COOKIES\s*$/i, '').trim();
+    const finalChunk = /(?:^|\\n)\\s*END_COOKIES\\s*$/i.test(value);
+    const chunk = value.replace(/(?:^|\\n)\\s*END_COOKIES\\s*$/i, '').trim();
     if (chunk) parts.push(chunk);
-    const combinedBytes = Buffer.byteLength(parts.join('\n'), 'utf8');
-    if (combinedBytes > 1024 * 1024) {
+    if (Buffer.byteLength(parts.join('\\n'), 'utf8') > 1024 * 1024) {
       pendingInstagramCookieUpload.delete(cookieUserId);
       pendingInstagramCookieTextParts.delete(cookieUserId);
+      clearTimeout(pendingInstagramCookieTextTimers.get(cookieUserId));
+      pendingInstagramCookieTextTimers.delete(cookieUserId);
       return ctx.reply('❌ حجم متن Session اینستاگرام از ۱ مگابایت بیشتر شد؛ ارسال لغو شد.');
     }
     pendingInstagramCookieTextParts.set(cookieUserId, parts);
-    if (!finalChunk) return ctx.reply('✅ بخش دریافت شد و پیام حذف شد. اگر ادامه دارد، بخش بعدی را بفرست؛ در پیام آخر END_COOKIES را در یک خط جداگانه قرار بده.');
-    pendingInstagramCookieUpload.delete(cookieUserId);
-    pendingInstagramCookieTextParts.delete(cookieUserId);
-    return saveInstagramCookieText(ctx, parts.join('\n'));
+    clearTimeout(pendingInstagramCookieTextTimers.get(cookieUserId));
+    if (finalChunk) {
+      pendingInstagramCookieUpload.delete(cookieUserId);
+      pendingInstagramCookieTextParts.delete(cookieUserId);
+      pendingInstagramCookieTextTimers.delete(cookieUserId);
+      return saveInstagramCookieText(ctx, parts.join('\\n'));
+    }
+    await ctx.reply('✅ دریافت شد. اگر بخش دیگری بفرستی، به متن اضافه می‌کنم؛ پس از پایان ارسال، حدود ۸ ثانیه صبر می‌کنم و خودکار ذخیره می‌کنم.');
+    pendingInstagramCookieTextTimers.set(cookieUserId, setTimeout(async () => {
+      const current = pendingInstagramCookieTextParts.get(cookieUserId);
+      if (!pendingInstagramCookieUpload.has(cookieUserId) || !current) return;
+      pendingInstagramCookieUpload.delete(cookieUserId);
+      pendingInstagramCookieTextParts.delete(cookieUserId);
+      pendingInstagramCookieTextTimers.delete(cookieUserId);
+      await saveInstagramCookieText(ctx, current.join('\\n'));
+    }, 8000));
+    return;
   }
   const pendingProvider = providerKeyPending.get(String(ctx.from.id));
   if (pendingProvider && ctx.chat.type === 'private' && !value.startsWith('/')) {
