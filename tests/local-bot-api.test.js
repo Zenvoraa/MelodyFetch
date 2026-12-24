@@ -56,4 +56,8 @@ test('users can send links directly and the bot automatically detects the platfo
   assert.match(app, /bot\.command\('cancel_cookies'/);
   assert.match(app, /Could not delete sensitive YouTube cookie message/);
   assert.match(app, /Could not delete sensitive cookie document message/);
+  assert.match(app, /pendingCookieTextTimers\.set\(cookieUserId, setTimeout/);
+  assert.match(app, /pendingInstagramCookieTextTimers\.set\(cookieUserId, setTimeout/);
+  assert.match(app, /about 8 seconds|حدود ۸ ثانیه صبر می‌کنم/);
+  assert.doesNotMatch(app, /در پیام آخر END_COOKIES/);
 });
