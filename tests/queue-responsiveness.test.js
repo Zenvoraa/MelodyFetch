@@ -38,5 +38,5 @@ test('admin status reports active and queued download capacity', () => {
 });
 
 test('Instagram profile lookups also use the background job scheduler', () => {
-  assert.match(source, /if \(isIg && isInstagramProfileUrl\(safe\) \{\s*return scheduleDownloadJob\(ctx, chatId,/);
+  assert.match(source, /if \\(isIg && isInstagramProfileUrl\\(safe\\)\\) \\{\\s*return scheduleDownloadJob\\(ctx, chatId,/);
 });
