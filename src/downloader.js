@@ -268,7 +268,8 @@ async function listInstagramMedia(dir, id, config) {
     }
   }
   await walk(dir);
-  return files.sort();
+  // Keep carousel order (1, 2, ... 10) instead of lexicographic order (1, 10, 2).
+  return files.sort((a, b) => path.basename(a).localeCompare(path.basename(b), undefined, { numeric: true, sensitivity: 'base' }));
 }
 
 async function getInstagramProfile(url, config) {
@@ -299,6 +300,22 @@ async function getInstagramProfile(url, config) {
   }
 }
 
+function buildInstagramYtDlpArgs(url, config, output) {
+  const safeUrl = normalizeInstagramUrl(url);
+  const args = [
+    '--yes-playlist',
+    '--no-warnings',
+    '--restrict-filenames',
+    '--ignore-errors',
+    '--max-filesize', String(config.maxFileSizeMb || config.maxDownloadSizeMb || 1900) + 'M',
+    '-f', 'best/bestvideo+bestaudio',
+    '-o', output,
+    safeUrl
+  ];
+  if (config.instagramCookiesPath) args.splice(args.length - 1, 0, '--cookies', config.instagramCookiesPath);
+  return args;
+}
+
 async function downloadInstagram(url, config) {
   const safeUrl = normalizeInstagramUrl(url);
   const type = instagramPathType(safeUrl);
@@ -308,41 +325,57 @@ async function downloadInstagram(url, config) {
   const id = crypto.randomUUID();
   const targetDir = path.join(dir, 'instagram-' + id);
   await fs.mkdir(targetDir, { recursive: true, mode: 0o700 });
-  const helperArgs = [config.instagramHelperPath, 'download', '--url', safeUrl, '--output', targetDir];
-  if (config.instagramCookiesPath && await fs.access(config.instagramCookiesPath).then(()=>true).catch(()=>false)) helperArgs.push('--cookies', config.instagramCookiesPath);
+
+  const hasCookies = Boolean(config.instagramCookiesPath && await fs.access(config.instagramCookiesPath).then(() => true).catch(() => false));
+  const engineConfig = { ...config, instagramCookiesPath: hasCookies ? config.instagramCookiesPath : null };
   const errors = [];
   let files = [];
+
+  // gallery-dl is attempted first because its Instagram extractor handles carousel/sidecar entries.
   try {
-    await run(config.pythonPath || 'python3', helperArgs, 600000);
+    await run(config.galleryDlPath || 'gallery-dl', buildGalleryDlArgs(safeUrl, engineConfig, targetDir), 600000);
     files = await listInstagramMedia(targetDir, '', config);
-  } catch (error) { errors.push('Instaloader: ' + error.message.slice(-500)); }
+  } catch (error) {
+    errors.push('gallery-dl: ' + error.message.slice(-500));
+  }
+
+  // yt-dlp can expose carousel entries as a playlist; use a numbered output template.
+  if (!files.length) {
+    await fs.rm(targetDir, { recursive: true, force: true });
+    await fs.mkdir(targetDir, { recursive: true, mode: 0o700 });
+    const output = path.join(targetDir, '%(playlist_index)03d-%(id)s.%(ext)s');
+    try {
+      await run(config.ytdlpPath, buildInstagramYtDlpArgs(safeUrl, engineConfig, output), 600000);
+      files = await listInstagramMedia(targetDir, '', config);
+    } catch (error) {
+      errors.push('yt-dlp: ' + error.message.slice(-500));
+    }
+  }
+
+  // Instaloader remains a final fallback; some versions fail on carousel nodes with empty media URLs.
+  if (!files.length) {
+    await fs.rm(targetDir, { recursive: true, force: true });
+    await fs.mkdir(targetDir, { recursive: true, mode: 0o700 });
+    const helperArgs = [config.instagramHelperPath, 'download', '--url', safeUrl, '--output', targetDir];
+    if (engineConfig.instagramCookiesPath) helperArgs.push('--cookies', engineConfig.instagramCookiesPath);
+    try {
+      await run(config.pythonPath || 'python3', helperArgs, 600000);
+      files = await listInstagramMedia(targetDir, '', config);
+    } catch (error) {
+      errors.push('Instaloader: ' + error.message.slice(-500));
+    }
+  }
 
   if (!files.length) {
     await fs.rm(targetDir, { recursive: true, force: true });
-    await fs.mkdir(targetDir, { recursive: true, mode: 0o700 });
-    try {
-      await run(config.galleryDlPath || 'gallery-dl', buildGalleryDlArgs(safeUrl, config, targetDir), 600000);
-      files = await listInstagramMedia(targetDir, '', config);
-    } catch (error) { errors.push('gallery-dl: ' + error.message.slice(-500)); }
+    const cookieHint = hasCookies
+      ? 'Session ثبت‌شده ممکن است منقضی یا فاقد دسترسی به این پست باشد؛ از حسابی استفاده کن که مجاز به دیدن پست است.'
+      : 'فایل Session اینستاگرام روی سرور ثبت نشده است. در ربات دستور /instagram_cookies را بزن و از پنل مدیریت، فایل Netscape cookies.txt حساب مجاز را بارگذاری کن.';
+    throw new Error('دانلود پست Instagram با موتورهای gallery-dl، yt-dlp و Instaloader موفق نشد. ' + cookieHint + ' جزئیات: ' + errors.join(' | ').slice(-1000));
   }
-  if (!files.length) {
-    await fs.rm(targetDir, { recursive: true, force: true });
-    await fs.mkdir(targetDir, { recursive: true, mode: 0o700 });
-    const output = path.join(targetDir, 'media.%(ext)s');
-    const args = ['--no-warnings','--restrict-filenames','--max-filesize',String(config.maxFileSizeMb)+'M','-f','best','-o',output];
-    if (config.instagramCookiesPath && await fs.access(config.instagramCookiesPath).then(()=>true).catch(()=>false)) args.push('--cookies',config.instagramCookiesPath);
-    args.push(safeUrl);
-    try {
-      await run(config.ytdlpPath, args, 600000);
-      files = await listInstagramMedia(targetDir, 'media.', config);
-    } catch (error) { errors.push('yt-dlp: ' + error.message.slice(-500)); }
-  }
-  if (!files.length) {
-    await fs.rm(targetDir, { recursive: true, force: true });
-    throw new Error('دانلود Instagram با هیچ‌یک از موتورهای Instaloader، gallery-dl و yt-dlp موفق نشد. لینک باید از طریق حساب/دسترسی مجاز شما قابل مشاهده باشد. ' + errors.join(' | ').slice(-1000));
-  }
+
   const totalBytes = (await Promise.all(files.map(file => fs.stat(file)))).reduce((sum, stat) => sum + stat.size, 0);
-  const title = type === 'story' || type === 'highlight' ? 'Instagram Story' : 'Instagram media';
+  const title = type === 'story' || type === 'highlight' ? 'Instagram Story' : 'Instagram carousel/post';
   const caption = '📸 ' + title + '\nInstagram | ' + files.length + ' فایل\n📦 حجم مجموع: ' + formatFileSize(totalBytes);
   return {
     files, file: files[0], title, caption,
@@ -350,4 +383,4 @@ async function downloadInstagram(url, config) {
   };
 }
 
-module.exports = { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInstagram, getInstagramProfile, isInstagramProfileUrl, normalizeInstagramUrl, instagramPathType, buildGalleryDlArgs, assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError };
+module.exports = { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInstagram, getInstagramProfile, isInstagramProfileUrl, normalizeInstagramUrl, instagramPathType, buildGalleryDlArgs, buildInstagramYtDlpArgs, assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError };
