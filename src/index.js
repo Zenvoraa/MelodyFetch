@@ -741,10 +741,10 @@ bot.on('text', async ctx => {
       return ctx.reply('⚠️ پیام حاوی کوکی حذف نشد؛ برای امنیت، آن را دستی از چت پاک کن و سپس دوباره ارسال کن.');
     }
     const parts = pendingCookieTextParts.get(cookieUserId) || [];
-    const finalChunk = /(?:^|\\n)\\s*END_COOKIES\\s*$/i.test(value);
-    const chunk = value.replace(/(?:^|\\n)\\s*END_COOKIES\\s*$/i, '').trim();
+    const finalChunk = /(?:^|\n)\\s*END_COOKIES\\s*$/i.test(value);
+    const chunk = value.replace(/(?:^|\n)\\s*END_COOKIES\\s*$/i, '').trim();
     if (chunk) parts.push(chunk);
-    if (Buffer.byteLength(parts.join('\\n'), 'utf8') > 1024 * 1024) {
+    if (Buffer.byteLength(parts.join('\n'), 'utf8') > 1024 * 1024) {
       pendingCookieUpload.delete(cookieUserId);
       pendingCookieTextParts.delete(cookieUserId);
       clearTimeout(pendingCookieTextTimers.get(cookieUserId));
@@ -757,7 +757,7 @@ bot.on('text', async ctx => {
       pendingCookieUpload.delete(cookieUserId);
       pendingCookieTextParts.delete(cookieUserId);
       pendingCookieTextTimers.delete(cookieUserId);
-      return saveYoutubeCookieText(ctx, parts.join('\\n'));
+      return saveYoutubeCookieText(ctx, parts.join('\n'));
     }
     await ctx.reply('✅ دریافت شد. اگر بخش دیگری بفرستی، به متن اضافه می‌کنم؛ پس از پایان ارسال، حدود ۸ ثانیه صبر می‌کنم و خودکار ذخیره می‌کنم.');
     pendingCookieTextTimers.set(cookieUserId, setTimeout(async () => {
@@ -766,7 +766,7 @@ bot.on('text', async ctx => {
       pendingCookieUpload.delete(cookieUserId);
       pendingCookieTextParts.delete(cookieUserId);
       pendingCookieTextTimers.delete(cookieUserId);
-      await saveYoutubeCookieText(ctx, current.join('\\n'));
+      await saveYoutubeCookieText(ctx, current.join('\n'));
     }, 8000));
     return;
   }
@@ -782,10 +782,10 @@ bot.on('text', async ctx => {
       return ctx.reply('⚠️ پیام حاوی Session اینستاگرام حذف نشد؛ برای امنیت، آن را دستی از چت پاک کن و سپس دوباره ارسال کن.');
     }
     const parts = pendingInstagramCookieTextParts.get(cookieUserId) || [];
-    const finalChunk = /(?:^|\\n)\\s*END_COOKIES\\s*$/i.test(value);
-    const chunk = value.replace(/(?:^|\\n)\\s*END_COOKIES\\s*$/i, '').trim();
+    const finalChunk = /(?:^|\n)\\s*END_COOKIES\\s*$/i.test(value);
+    const chunk = value.replace(/(?:^|\n)\\s*END_COOKIES\\s*$/i, '').trim();
     if (chunk) parts.push(chunk);
-    if (Buffer.byteLength(parts.join('\\n'), 'utf8') > 1024 * 1024) {
+    if (Buffer.byteLength(parts.join('\n'), 'utf8') > 1024 * 1024) {
       pendingInstagramCookieUpload.delete(cookieUserId);
       pendingInstagramCookieTextParts.delete(cookieUserId);
       clearTimeout(pendingInstagramCookieTextTimers.get(cookieUserId));
@@ -798,7 +798,7 @@ bot.on('text', async ctx => {
       pendingInstagramCookieUpload.delete(cookieUserId);
       pendingInstagramCookieTextParts.delete(cookieUserId);
       pendingInstagramCookieTextTimers.delete(cookieUserId);
-      return saveInstagramCookieText(ctx, parts.join('\\n'));
+      return saveInstagramCookieText(ctx, parts.join('\n'));
     }
     await ctx.reply('✅ دریافت شد. اگر بخش دیگری بفرستی، به متن اضافه می‌کنم؛ پس از پایان ارسال، حدود ۸ ثانیه صبر می‌کنم و خودکار ذخیره می‌کنم.');
     pendingInstagramCookieTextTimers.set(cookieUserId, setTimeout(async () => {
@@ -807,7 +807,7 @@ bot.on('text', async ctx => {
       pendingInstagramCookieUpload.delete(cookieUserId);
       pendingInstagramCookieTextParts.delete(cookieUserId);
       pendingInstagramCookieTextTimers.delete(cookieUserId);
-      await saveInstagramCookieText(ctx, current.join('\\n'));
+      await saveInstagramCookieText(ctx, current.join('\n'));
     }, 8000));
     return;
   }
