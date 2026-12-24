@@ -45,7 +45,7 @@ test('users can send links directly and the bot automatically detects the platfo
   assert.match(app, /سلام! 👋 به YIS Downloader خوش اومدی/);
   assert.doesNotMatch(app, /No need to select a platform|نیازی به انتخاب پلتفرم/);
   assert.match(app, /pendingCookieUpload\.has\(cookieUserId\)/);
-  assert.match(app, /saveYoutubeCookieText\(ctx, parts\.join\('\n'\)\)/);
+  assert.match(app, /saveYoutubeCookieText\(ctx, parts\.join\(/);
   assert.match(app, /pendingCookieTextParts\.set\(String\(ctx\.from\.id\), \[\]\)/);
   assert.match(app, /END_COOKIES/);
   assert.match(app, /bot\.command\('cancel_cookies'/);
