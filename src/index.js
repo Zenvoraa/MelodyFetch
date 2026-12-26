@@ -674,7 +674,7 @@ async function executeMediaRequest(request, options = {}) {
     const platformName = isYt ? (options.audio ? 'YouTube Audio' : 'YouTube Video') : (isIg ? 'Instagram' : 'SoundCloud');
     for (let i = 0; i < mediaFiles.length; i++) {
       const itemTitle = i === 0 ? (result.title || 'Media') : ((result.title || platformName) + ' (' + (i + 1) + '/' + mediaFiles.length + ')');
-      await uploadMedia(ctx, mediaFiles[i], itemTitle, platformName, options.quality);
+      await uploadMedia(ctx, mediaFiles[i], itemTitle, platformName, result.qualityLabel || options.quality);
       await analytics.record(ctx, 'success', {
         platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud',
         url, title: itemTitle,
