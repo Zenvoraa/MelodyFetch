@@ -32,6 +32,15 @@ test('YouTube arguments enable Node JS runtime and official EJS remote component
   assert.ok(args.includes('bv*[height<=1080]+ba/b[height<=1080]'));
 });
 
+test('YouTube quality selector supports every requested resolution from 240p to 1080p', () => {
+  const tiers = { '240p': 240, '360p': 360, '480p': 480, '720p': 720, '1080p': 1080 };
+  for (const [quality, height] of Object.entries(tiers)) {
+    const args = buildYouTubeArgs('https://youtu.be/abc123', quality, {}, 'downloads/test.%(ext)s');
+    assert.ok(args.includes(`bv*[height<=${height}]+ba/b[height<=${height}]`), quality);
+    assert.ok(args.includes(`height:${height},fps,vcodec`), quality);
+  }
+});
+
 test('YouTube cookies stay disabled by default even when an old path exists', () => {
   const args = buildYouTubeArgs('https://youtu.be/abc123', '240p', {
     maxFileSizeMb: 49,
