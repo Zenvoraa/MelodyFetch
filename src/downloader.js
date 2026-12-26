@@ -113,7 +113,7 @@ async function downloadYouTube(url, quality, config) {
   }
   const title = processResult.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1) || path.basename(file, path.extname(file));
   const qualityLabel = actualHeight + 'p' + (actualHeight < height ? ' (بالاترین کیفیت موجود)' : '');
-  const caption = `🎬 ${title.slice(0, 650)}\\n📺 YouTube | کیفیت واقعی: ${qualityLabel}\\n📦 حجم فایل: ${formatFileSize(stat.size)}`;
+  const caption = `🎬 ${title.slice(0, 650)}\n📺 YouTube | کیفیت واقعی: ${qualityLabel}\n📦 حجم فایل: ${formatFileSize(stat.size)}`;
   return { file, title, actualHeight, qualityLabel, caption, cleanup: () => fs.rm(file,{force:true}) };
 }
 
