@@ -29,7 +29,7 @@ test('YouTube arguments enable Node JS runtime and official EJS remote component
   assert.equal(args.includes('youtube:player-client=mweb,web_safari'), false);
   assert.ok(args.includes('--print'));
   assert.ok(args.includes('after_move:%(title)s'));
-  assert.ok(args.includes('bestvideo[height<=1080]+bestaudio/best[height<=1080]/best'));
+  assert.ok(args.includes('bv*[height<=1080]+ba/b[height<=1080]'));
 });
 
 test('YouTube cookies stay disabled by default even when an old path exists', () => {
@@ -39,7 +39,7 @@ test('YouTube cookies stay disabled by default even when an old path exists', ()
   }, 'downloads/test.%(ext)s');
 
   assert.equal(args.includes('--cookies'), false);
-  assert.ok(args.includes('bestvideo[height<=240]+bestaudio/best[height<=240]/best'));
+  assert.ok(args.includes('bv*[height<=240]+ba/b[height<=240]'));
 });
 
 test('maps YouTube login or bot-check restrictions without claiming the cookie expired', () => {
