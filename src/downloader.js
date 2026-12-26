@@ -43,7 +43,7 @@ function buildYouTubeArgs(url, quality, config, output) {
     '--js-runtimes', 'node',
     '--remote-components', 'ejs:github',
     '--max-filesize', `${config.maxDownloadSizeMb || 2048}M`,
-    '-f', `bestvideo[height<=${height}]+bestaudio/best[height<=${height}]/best`,
+    ''-f', `bv*[height<=${height}]+ba/b[height<=${height}]`,
     '--merge-output-format', 'mp4',
     '--print', 'after_move:%(title)s',
     '-o', output
@@ -96,9 +96,25 @@ async function downloadYouTube(url, quality, config) {
     await fs.rm(file, {force:true});
     throw new Error(`Video exceeds the configured VPS download limit (${config.maxDownloadSizeMb || 2048} MB).`);
   }
+  let actualHeight;
+  try {
+    const probe = await run(config.ffprobePath || 'ffprobe', [
+      '-v', 'error', '-select_streams', 'v:0',
+      '-show_entries', 'stream=height,width', '-of', 'json', file
+    ], 30000);
+    const probeData = JSON.parse(probe.stdout || '{}');
+    const videoStream = (probeData.streams || []).find(stream => Number(stream.height) > 0);
+    if (!videoStream) throw new Error('No video stream found in downloaded file.');
+    actualHeight = Number(videoStream.height);
+    if (actualHeight > height) throw new Error(`Downloaded video is ${actualHeight}p, above the requested ${height}p limit.`);
+  } catch (error) {
+    await fs.rm(file, { force: true });
+    throw new Error('اعتبارسنجی کیفیت ویدیوی دانلودشده با FFprobe ناموفق بود: ' + String(error.message || error).slice(0, 500));
+  }
   const title = processResult.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1) || path.basename(file, path.extname(file));
-  const caption = `🎬 ${title.slice(0, 650)}\n📺 YouTube | کیفیت انتخاب‌شده: ${height}p\n📦 حجم فایل: ${formatFileSize(stat.size)}`;
-  return { file, title, caption, cleanup: () => fs.rm(file,{force:true}) };
+  const qualityLabel = actualHeight + 'p' + (actualHeight < height ? ' (بالاترین کیفیت موجود)' : '');
+  const caption = `🎬 ${title.slice(0, 650)}\\n📺 YouTube | کیفیت واقعی: ${qualityLabel}\\n📦 حجم فایل: ${formatFileSize(stat.size)}`;
+  return { file, title, actualHeight, qualityLabel, caption, cleanup: () => fs.rm(file,{force:true}) };
 }
 
 
