@@ -43,7 +43,8 @@ function buildYouTubeArgs(url, quality, config, output) {
     '--js-runtimes', 'node',
     '--remote-components', 'ejs:github',
     '--max-filesize', `${config.maxDownloadSizeMb || 2048}M`,
-    ''-f', `bv*[height<=${height}]+ba/b[height<=${height}]`,
+    '-f', `bv*[height<=${height}]+ba/b[height<=${height}]`,
+    '--format-sort', `height:${height},fps,vcodec`,
     '--merge-output-format', 'mp4',
     '--print', 'after_move:%(title)s',
     '-o', output
