@@ -24,8 +24,9 @@ test('YouTube arguments enable Node JS runtime and official EJS remote component
   assert.ok(args.includes('node'));
   assert.ok(args.includes('--remote-components'));
   assert.ok(args.includes('ejs:github'));
-  // Let yt-dlp choose the available YouTube player client; do not force mweb/web_safari.
-  assert.equal(args.includes('--extractor-args'), false);
+  // Include regular HTTPS/DASH and SABR formats so high resolutions remain selectable.
+  assert.ok(args.includes('--extractor-args'));
+  assert.ok(args.includes('youtube:formats=duplicate'));
   assert.equal(args.includes('youtube:player-client=mweb,web_safari'), false);
   assert.ok(args.includes('--print'));
   assert.ok(args.includes('after_move:%(title)s'));
