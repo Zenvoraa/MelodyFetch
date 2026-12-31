@@ -60,6 +60,14 @@ function buildYouTubeArgs(url, quality, config, output) {
   return args;
 }
 
+async function runYouTubeYtDlp(config, args, timeoutMs = 600000) {
+  const mode = config.youtubeCookieMode || 'manual';
+  if (process.platform === 'linux' && ['chrome', 'auto'].includes(mode) && config.youtubeChromeRunnerPath) {
+    return run(config.sudoPath || 'sudo', ['-n', config.youtubeChromeRunnerPath, ...args], timeoutMs);
+  }
+  return run(config.ytdlpPath, args, timeoutMs);
+}
+
 function isYouTubeAuthError(error) {
   const detail = String(error && error.message || error || '');
   return /sign in to confirm|not a bot|login_required|please sign in|authentication required|login required|http error 401|cookies? (?:are|is) no longer valid/i.test(detail);
@@ -90,7 +98,7 @@ async function downloadYouTube(url, quality, config) {
   // Keep the original yt-dlp error: retrying without cookies can hide the real cause.
   let processResult;
   try {
-    processResult = await run(config.ytdlpPath, args, 600000);
+    processResult = await runYouTubeYtDlp(config, args, 600000);
   } catch (error) {
     if ((config.youtubeCookieMode || 'manual') === 'auto' && config.youtubeUseCookies === true && config.youtubeCookiesPath) {
       const fallbackConfig = { ...config, youtubeCookieMode: 'manual' };
@@ -150,7 +158,7 @@ async function downloadYouTubeAudio(url, config) {
 
   let processResult;
   try {
-    processResult = await run(config.ytdlpPath,args,600000);
+    processResult = await runYouTubeYtDlp(config,args,600000);
   } catch (error) {
     if ((config.youtubeCookieMode || 'manual') === 'auto' && config.youtubeUseCookies === true && config.youtubeCookiesPath) {
       const fallbackArgs = ['--no-playlist','--no-warnings','--restrict-filenames','--js-runtimes','node','--remote-components','ejs:github','-f','bestaudio/best','--print','after_move:%(title)s','-o',output,'--cookies',config.youtubeCookiesPath,safeUrl];
