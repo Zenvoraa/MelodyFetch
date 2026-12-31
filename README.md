@@ -214,6 +214,65 @@ npm test
 
 برای فعال کردن عضویت اجباری، ربات باید در کانال‌های موردنظر ادمین باشد. این قابلیت به‌صورت پیش‌فرض خاموش است.
 
+### انتخاب روش کوکی YouTube (Chrome یا دستی)
+
+از دستور `/youtube_cookies` در گفت‌وگوی خصوصی با ربات، روش دریافت کوکی را انتخاب کن. هر سه حالت در پنل دکمه دارند:
+
+| حالت | رفتار |
+|---|---|
+| **کوکی دستی (Manual)** | همان روش قبلی؛ فایل Netscape `cookies.txt` را در تلگرام ارسال کن یا متن آن را Paste کن. |
+| **Chrome خودکار (Chrome)** | yt-dlp کوکی را مستقیماً از پروفایل دائمی Chrome روی VPS می‌خواند؛ نیازی به Export و ارسال کوکی در تلگرام نیست. |
+| **ترکیبی (Auto)** | ابتدا Chrome را امتحان می‌کند و اگر خواندن/دانلود از Chrome ناموفق بود، فایل کوکی دستی ذخیره‌شده را امتحان می‌کند. برای این حالت باید هر دو روش آماده باشند. |
+
+#### راه‌اندازی Chrome روی Ubuntu / Debian
+
+این مرحله فقط یک‌بار و با دسترسی root اجرا می‌شود:
+
+```bash
+cd /opt/melodyfetch
+sudo bash scripts/setup-chrome.sh
+```
+
+اسکریپت Google Chrome، پروفایل دائمی و سرویس‌های systemd را می‌سازد. رابط VNC/noVNC فقط روی `127.0.0.1` گوش می‌دهد و نباید پورت‌های 5900 یا 6080 را روی اینترنت عمومی باز کنی.
+
+برای ورود اولیه، روی کامپیوتر یک SSH Local Port Forward بساز:
+- Local port: `6080`
+- Remote host: `127.0.0.1`
+- Remote port: `6080`
+- SSH server: IP سرور، SSH port: `22`
+
+سپس در مرورگر همان کامپیوتر آدرس `http://127.0.0.1:6080/vnc.html` را باز کن، رمز VNC را وارد کن و در Chrome به YouTube برو و وارد حساب خودت شو. اتصال SSH و تونل را تا پایان ورود باز نگه دار.
+
+پس از ورود، روش Chrome را از پنل تلگرام انتخاب کن. مسیر پیش‌فرض پروفایل:
+`/opt/melodyfetch/data/chrome-profile`
+
+#### انتخاب روش از ترمینال (Shell)
+
+از ریشه پروژه، با دسترسی root:
+
+```bash
+sudo bash scripts/youtube-cookie-mode.sh chrome
+sudo bash scripts/youtube-cookie-mode.sh manual
+sudo bash scripts/youtube-cookie-mode.sh auto
+```
+
+- `chrome`: فقط پروفایل Chrome.
+- `manual`: فقط فایل دستی؛ ابتدا باید آن را از تلگرام بارگذاری کرده باشی.
+- `auto`: Chrome اولویت دارد و فایل دستی جایگزین است؛ هر دو باید آماده باشند.
+
+تنظیمات در `data/settings.json` ذخیره می‌شوند و با Restart یا Update باقی می‌مانند. متغیرهای `YOUTUBE_COOKIE_MODE` و `YOUTUBE_CHROME_PROFILE_PATH` در `.env` برای مقدار اولیه و تغییر مسیر پروفایل قابل استفاده‌اند؛ انتخاب انجام‌شده در پنل تلگرام در `settings.json` نگهداری می‌شود.
+
+#### مدیریت سرویس‌ها
+
+```bash
+sudo systemctl status melodyfetch-chrome --no-pager
+sudo systemctl status melodyfetch-vnc --no-pager
+sudo systemctl status melodyfetch-novnc --no-pager
+sudo journalctl -u melodyfetch-chrome -n 50 --no-pager
+```
+
+اگر نشست Google منقضی یا باطل شود، باید دوباره از طریق Chrome وارد حساب شوی؛ هیچ روش محلی نمی‌تواند ورود مجدد گوگل را تضمین کند. Chrome و کوکی‌ها را فقط روی سرور مورداعتماد خودت نگه دار. کوکی‌ها معادل اطلاعات دسترسی حساب هستند.
+
 ### مالک اصلی و ادمین‌های فرعی
 
 اولین شناسه در `ADMIN_CHAT_IDS` مالک اصلی است. مالک اصلی می‌تواند ادمین فرعی اضافه یا حذف کند. ادمین فرعی به ابزارهای مدیریتی عادی دسترسی دارد، اما اجازه مدیریت فهرست ادمین‌ها و ریست گزارش‌ها را ندارد.
