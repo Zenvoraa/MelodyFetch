@@ -68,6 +68,18 @@ NODE
   done
 }
 
+setup_optional_chrome() {
+  local answer
+  printf '\n[MelodyFetch] Set up automatic YouTube cookies with Chrome + secure VNC now? [Y/n]: ' > /dev/tty
+  IFS= read -r answer < /dev/tty || answer=""
+  if [[ -z "$answer" || "$answer" =~ ^[Yy]$ ]]; then
+    bash "$APP_DIR/scripts/setup-chrome.sh"
+    ok "Chrome automatic-cookie mode is ready. Sign in through the private VNC tunnel, then select Chrome in /youtube_cookies."
+  else
+    log "Chrome setup skipped. Manual cookie upload remains available in /youtube_cookies."
+  fi
+}
+
 die(){ printf '\n[MelodyFetch][FAIL] %s\n' "$*" >&2; exit 1; }
 cleanup(){
   [[ -n "$TMP" ]] && rm -rf "$TMP"
@@ -308,6 +320,8 @@ find "$APP_DIR" -type f -exec chmod u+rwX,go-rwx {} +
 chmod 600 "$ENV_FILE"
 chmod 700 "$APP_DIR"
 ok "Application files are owned by melodyfetch with private directory/file permissions."
+
+setup_optional_chrome
 
 systemctl daemon-reload
 systemctl enable --now "$POT_SERVICE"
