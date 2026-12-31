@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError, isInstagramProfileUrl, normalizeInstagramUrl, instagramPathType, buildGalleryDlArgs, buildInstagramYtDlpArgs } = require('../src/downloader');
+const { assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError, isInstagramProfileUrl, normalizeInstagramUrl, instagramPathType, buildGalleryDlArgs, buildInstagramYtDlpArgs, extractInstagramCaption } = require('../src/downloader');
 
 test('accepts supported YouTube and SoundCloud URLs', () => {
   assert.match(assertSupportedUrl('https://youtu.be/abc123'), /youtu\.be/);
@@ -177,4 +177,20 @@ test('large YouTube and SoundCloud media use the configured Local Bot API limit'
 test('SoundCloud accepts official on.soundcloud.com share URLs', () => {
   const args = buildSoundCloudArgs('https://on.soundcloud.com/nIzOOu4nJAhPhotCAo', { maxFileSizeMb: 49 }, 'downloads/test.%(ext)s');
   assert.ok(args.includes('https://on.soundcloud.com/nIzOOu4nJAhPhotCAo'));
+});
+
+
+test('extracts Instagram captions from gallery-dl and yt-dlp metadata shapes', () => {
+  assert.equal(extractInstagramCaption({ description: '  Caption from gallery-dl  ' }), 'Caption from gallery-dl');
+  assert.equal(extractInstagramCaption({ caption: { text: 'Caption from Instagram API' } }), 'Caption from Instagram API');
+  assert.equal(extractInstagramCaption({ edge_media_to_caption: { edges: [{ node: { text: 'GraphQL caption' } }] } }), 'GraphQL caption');
+  assert.equal(extractInstagramCaption({ description: '', title: 'Unrelated title' }), '');
+});
+
+test('Instagram yt-dlp fallback writes info JSON so the original post caption can be recovered', () => {
+  const args = buildInstagramYtDlpArgs('https://instagram.com/reel/ABC123/', {
+    maxFileSizeMb: 1900,
+    instagramCookiesPath: null
+  }, '/tmp/instagram/%(playlist_index)03d-%(id)s.%(ext)s');
+  assert.ok(args.includes('--write-info-json'));
 });
