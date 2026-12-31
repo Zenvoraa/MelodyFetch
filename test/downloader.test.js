@@ -52,6 +52,40 @@ test('YouTube cookies stay disabled by default even when an old path exists', ()
   assert.ok(args.includes('bv*[height<=240]+ba/b[height<=240]'));
 });
 
+test('Chrome cookie mode reads cookies from the configured persistent profile', () => {
+  const args = buildYouTubeArgs('https://youtu.be/abc123', '720p', {
+    youtubeCookieMode: 'chrome',
+    youtubeChromeProfilePath: '/opt/melodyfetch/data/chrome-profile',
+    youtubeCookiesPath: '/opt/melodyfetch/data/youtube-cookies.txt',
+    youtubeUseCookies: true
+  }, 'downloads/test.%(ext)s');
+  const index = args.indexOf('--cookies-from-browser');
+  assert.notEqual(index, -1);
+  assert.equal(args[index + 1], 'chrome:/opt/melodyfetch/data/chrome-profile');
+  assert.equal(args.includes('--cookies'), false);
+});
+
+test('automatic YouTube cookie mode prefers Chrome and can retain manual fallback settings', () => {
+  const args = buildYouTubeArgs('https://youtu.be/abc123', '480p', {
+    youtubeCookieMode: 'auto',
+    youtubeChromeProfilePath: '/opt/melodyfetch/data/chrome-profile',
+    youtubeCookiesPath: '/opt/melodyfetch/data/youtube-cookies.txt',
+    youtubeUseCookies: true
+  }, 'downloads/test.%(ext)s');
+  assert.equal(args[args.indexOf('--cookies-from-browser') + 1], 'chrome:/opt/melodyfetch/data/chrome-profile');
+  assert.equal(args.includes('--cookies'), false);
+});
+
+test('manual YouTube cookie mode remains the default and does not read Chrome', () => {
+  const args = buildYouTubeArgs('https://youtu.be/abc123', '360p', {
+    youtubeCookieMode: 'manual',
+    youtubeCookiesPath: '/opt/melodyfetch/data/youtube-cookies.txt',
+    youtubeUseCookies: true
+  }, 'downloads/test.%(ext)s');
+  assert.equal(args[args.indexOf('--cookies') + 1], '/opt/melodyfetch/data/youtube-cookies.txt');
+  assert.equal(args.includes('--cookies-from-browser'), false);
+});
+
 test('maps YouTube login or bot-check restrictions without claiming the cookie expired', () => {
   const error = new Error("Sign in to confirm you're not a bot");
   const message = getYouTubeErrorMessage(error, true);
