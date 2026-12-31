@@ -598,7 +598,7 @@ bot.action(/^scq_([a-f0-9]{10})_(128|320)$/, async ctx => {
   return scheduleDownloadJob(ctx, request.chatId, () => executeMediaRequest(request, { bitrate }));
 });
 
-async function uploadMedia(ctx, file, title, platformName, qualityValue) {
+async function uploadMedia(ctx, file, title, platformName, qualityValue, originalCaption = '') {
   const stat = await fs.stat(file);
   if (stat.size > config.maxFileSizeMb * 1024 * 1024) {
     throw new Error('حجم فایل از سقف تنظیم‌شده ' + config.maxFileSizeMb + ' مگابایت بیشتر است. / File exceeds configured upload size.');
@@ -607,7 +607,11 @@ async function uploadMedia(ctx, file, title, platformName, qualityValue) {
   const safeBase = String(title || 'yis-downloader-media').normalize('NFKC').replace(/[\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90) || 'yis-downloader-media';
   const filename = safeBase + ext;
   const sizeText = (stat.size / (1024 * 1024)).toFixed(2) + ' MB';
-  const caption = prettyMediaCaption(title, platformName, sizeText, qualityValue, filename);
+  let caption = prettyMediaCaption(title, platformName, sizeText, qualityValue, filename);
+  const hasInstagramCaption = platformName === 'Instagram' && typeof originalCaption === 'string' && originalCaption.trim();
+  if (hasInstagramCaption) {
+    caption = '<b>📸 کپشن پست:</b>\\n' + escapeHtml(originalCaption.trim().slice(0, 850));
+  }
   let sent;
   if (platformName.includes('Audio') || platformName === 'SoundCloud') {
     sent = await ctx.replyWithAudio({ source: file, filename }, { caption, parse_mode: 'HTML', title: String(title || safeBase).slice(0, 64) });
@@ -674,7 +678,14 @@ async function executeMediaRequest(request, options = {}) {
     const platformName = isYt ? (options.audio ? 'YouTube Audio' : 'YouTube Video') : (isIg ? 'Instagram' : 'SoundCloud');
     for (let i = 0; i < mediaFiles.length; i++) {
       const itemTitle = i === 0 ? (result.title || 'Media') : ((result.title || platformName) + ' (' + (i + 1) + '/' + mediaFiles.length + ')');
-      await uploadMedia(ctx, mediaFiles[i], itemTitle, platformName, result.qualityLabel || options.quality);
+      const instagramCaption = isIg && i === 0 ? String(result.postCaption || result.captionText || '') : '';
+      await uploadMedia(ctx, mediaFiles[i], itemTitle, platformName, result.qualityLabel || options.quality, instagramCaption);
+      if (instagramCaption.length > 850) {
+        const remainder = instagramCaption.slice(850);
+        for (let offset = 0; offset < remainder.length; offset += 3900) {
+          await ctx.reply(remainder.slice(offset, offset + 3900));
+        }
+      }
       await analytics.record(ctx, 'success', {
         platform: isYt ? 'youtube' : isIg ? 'instagram' : 'soundcloud',
         url, title: itemTitle,
