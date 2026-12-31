@@ -610,7 +610,7 @@ async function uploadMedia(ctx, file, title, platformName, qualityValue, origina
   let caption = prettyMediaCaption(title, platformName, sizeText, qualityValue, filename);
   const hasInstagramCaption = platformName === 'Instagram' && typeof originalCaption === 'string' && originalCaption.trim();
   if (hasInstagramCaption) {
-    caption = '<b>📸 کپشن پست:</b>\\n' + escapeHtml(originalCaption.trim().slice(0, 850));
+    caption = '<b>📸 کپشن پست:</b>\n' + escapeHtml(originalCaption.trim().slice(0, 850));
   }
   let sent;
   if (platformName.includes('Audio') || platformName === 'SoundCloud') {
