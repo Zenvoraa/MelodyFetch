@@ -7,7 +7,7 @@ PROFILE="$DATA_DIR/chrome-profile"
 id melodyfetch >/dev/null 2>&1 || { echo "MelodyFetch system user not found."; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y curl gnupg ca-certificates xvfb x11vnc novnc websockify
+apt-get install -y curl gnupg ca-certificates sudo util-linux xvfb x11vnc novnc websockify
 if ! command -v google-chrome >/dev/null 2>&1; then
   install -d -m 0755 /etc/apt/keyrings
   curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor --yes -o /etc/apt/keyrings/google-chrome.gpg
@@ -30,6 +30,36 @@ exec /usr/bin/google-chrome \
   --window-size=1500,850
 SH
 chmod 755 /usr/local/bin/melodyfetch-chrome.sh
+cat >/usr/local/sbin/melodyfetch-ytdlp-chrome <<'HELPER'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+YTDLP="/opt/melodyfetch/.venv/bin/yt-dlp"
+[[ -x "$YTDLP" ]] || { echo "MelodyFetch yt-dlp executable not found." >&2; exit 127; }
+exec 9>/run/lock/melodyfetch-chrome-cookie-read.lock
+flock 9
+WAS_ACTIVE=0
+systemctl is-active --quiet melodyfetch-chrome && WAS_ACTIVE=1 || true
+restore_chrome() {
+  if [[ "$WAS_ACTIVE" == "1" ]]; then
+    systemctl start melodyfetch-chrome || logger -t melodyfetch "Could not restart Chrome after cookie extraction"
+  fi
+}
+trap restore_chrome EXIT
+if [[ "$WAS_ACTIVE" == "1" ]]; then
+  systemctl stop melodyfetch-chrome
+fi
+set +e
+runuser -u melodyfetch -- "$YTDLP" "$@"
+RESULT=$?
+set -e
+exit "$RESULT"
+HELPER
+chmod 755 /usr/local/sbin/melodyfetch-ytdlp-chrome
+cat >/etc/sudoers.d/melodyfetch-chrome <<'SUDOERS'
+melodyfetch ALL=(root) NOPASSWD: /usr/local/sbin/melodyfetch-ytdlp-chrome
+SUDOERS
+chmod 440 /etc/sudoers.d/melodyfetch-chrome
+visudo -cf /etc/sudoers.d/melodyfetch-chrome
 cat >/etc/systemd/system/melodyfetch-xvfb.service <<'UNIT'
 [Unit]
 Description=MelodyFetch Virtual X Display
