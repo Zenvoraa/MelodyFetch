@@ -214,64 +214,92 @@ npm test
 
 برای فعال کردن عضویت اجباری، ربات باید در کانال‌های موردنظر ادمین باشد. این قابلیت به‌صورت پیش‌فرض خاموش است.
 
-### انتخاب روش کوکی YouTube (Chrome یا دستی)
+### انتخاب روش کوکی YouTube (Chrome خودکار یا دستی)
 
-از دستور `/youtube_cookies` در گفت‌وگوی خصوصی با ربات، روش دریافت کوکی را انتخاب کن. هر سه حالت در پنل دکمه دارند:
+برای دانلود YouTube لازم نیست حتماً کوکی را دستی Export کنی:
 
 | حالت | رفتار |
 |---|---|
-| **کوکی دستی (Manual)** | همان روش قبلی؛ فایل Netscape `cookies.txt` را در تلگرام ارسال کن یا متن آن را Paste کن. |
-| **Chrome خودکار (Chrome)** | yt-dlp کوکی را مستقیماً از پروفایل دائمی Chrome روی VPS می‌خواند؛ نیازی به Export و ارسال کوکی در تلگرام نیست. |
-| **ترکیبی (Auto)** | ابتدا Chrome را امتحان می‌کند و اگر خواندن/دانلود از Chrome ناموفق بود، فایل کوکی دستی ذخیره‌شده را امتحان می‌کند. برای این حالت باید هر دو روش آماده باشند. |
+| **Chrome خودکار (Chrome)** | ربات کوکی را مستقیم از پروفایل Chrome روی VPS می‌خواند؛ بدون Export یا ارسال کوکی در تلگرام. |
+| **کوکی دستی (Manual)** | فایل Netscape `cookies.txt` یا متن کوکی را از پنل تلگرام ارسال می‌کنی. |
+| **ترکیبی (Auto)** | ابتدا Chrome و در صورت نیاز فایل کوکی دستی ذخیره‌شده را امتحان می‌کند؛ هر دو روش باید آماده باشند. |
 
-#### راه‌اندازی Chrome روی Ubuntu / Debian
+#### راه‌اندازی خودکار با همان دستور نصب یا آپدیت
 
-این مرحله فقط یک‌بار و با دسترسی root اجرا می‌شود:
+در نصب تازه، همان دستور تک‌خطی نصب در پایان می‌پرسد Chrome خودکار هم راه‌اندازی شود یا نه؛ گزینه پیش‌فرض **Yes** است. تأیید کن و یک رمز خصوصی برای VNC بساز. اگر ربات را قبلاً نصب کرده‌ای، همان دستور آپدیت را اجرا کن؛ اگر Chrome نصب نشده باشد، آپدیتر همین سؤال را می‌پرسد. اگر قبلاً راه‌اندازی شده باشد، پروفایل و رمز VNC حفظ می‌شوند.
 
+**نصب:**
 ```bash
-cd /opt/melodyfetch
-sudo bash scripts/setup-chrome.sh
+curl -fsSL https://raw.githubusercontent.com/Zenvoraa/MelodyFetch/main/scripts/install.sh | sudo bash
 ```
 
-اسکریپت Google Chrome، پروفایل دائمی و سرویس‌های systemd را می‌سازد. رابط VNC/noVNC فقط روی `127.0.0.1` گوش می‌دهد و نباید پورت‌های 5900 یا 6080 را روی اینترنت عمومی باز کنی. ربات با کاربر عادی خودش مستقیماً از پروفایل Chrome کوکی می‌خواند و برای دانلود به sudo یا توقف سرویس Chrome نیاز ندارد. این روش با سرویس‌های systemd دارای محدودیت `NoNewPrivileges` نیز سازگار است.
+**آپدیت:**
+```bash
+cd /opt/melodyfetch && curl -fsSL "https://raw.githubusercontent.com/Zenvoraa/MelodyFetch/main/scripts/update.sh?nocache=$(date +%s)" -o /tmp/melodyfetch-update.sh && bash /tmp/melodyfetch-update.sh
+```
 
-برای ورود اولیه، روی کامپیوتر یک SSH Local Port Forward بساز:
-- Local port: `6080`
-- Remote host: `127.0.0.1`
-- Remote port: `6080`
-- SSH server: IP سرور، SSH port: `22`
+اگر Chrome را رد کردی، بعداً می‌توانی اجرا کنی:
+```bash
+sudo bash /opt/melodyfetch/scripts/setup-chrome.sh
+```
 
-سپس در مرورگر همان کامپیوتر آدرس `http://127.0.0.1:6080/vnc.html` را باز کن، رمز VNC را وارد کن و در Chrome به YouTube برو و وارد حساب خودت شو. اتصال SSH و تونل را تا پایان ورود باز نگه دار.
+این قابلیت برای Ubuntu/Debian با معماری amd64/x86_64 آماده شده است. نصب Chrome، ساخت پروفایل دائمی و سرویس‌های لازم خودکار انجام می‌شود. در راه‌اندازی تازه، Chrome روش اولیه کوکی می‌شود؛ انتخاب صریح قبلی مدیر حفظ خواهد شد.
 
-پس از ورود، روش Chrome را از پنل تلگرام انتخاب کن. مسیر پیش‌فرض پروفایل:
-`/opt/melodyfetch/data/chrome-profile`
+#### ورود به Google از طریق VNC (فقط یک‌بار)
 
-#### انتخاب روش از ترمینال (Shell)
+Chrome روی VPS اجرا می‌شود و تصویرش را با noVNC می‌بینی. **پورت‌های 5900 و 6080 فقط روی 127.0.0.1 گوش می‌دهند؛ آن‌ها را در فایروال یا پنل VPS عمومی نکن.** اتصال فقط از تونل رمزنگاری‌شده SSH انجام می‌شود.
 
-از ریشه پروژه، با دسترسی root:
+**۱. ویندوز یا کامپیوتر:** در PowerShell یا ترمینال اجرا کن و IP و پورت SSH را با مقادیر سرورت جایگزین کن:
+```bash
+ssh -N -L 6080:127.0.0.1:6080 root@SERVER_IP -p 22
+```
+پنجره را باز نگه دار.
 
+**۲. موبایل Android یا iPhone:** در برنامه SSH خودت که قابلیت **Local Port Forwarding / SSH Tunnel** دارد، یک تونل از نوع Local بساز:
+
+| گزینه | مقدار |
+|---|---|
+| Local Port | `6080` |
+| Remote Host | `127.0.0.1` |
+| Remote Port | `6080` |
+| SSH Host | IP سرور |
+| SSH Port | پورت SSH سرور، معمولاً `22` |
+| SSH User | کاربر SSH خودت، مثلاً `root` |
+
+تونل را وصل و فعال نگه دار. اگر پورت محلی 6080 اشغال است، مثلاً 6081 انتخاب کن و در آدرس مرورگر هم 6081 را بزن.
+
+**۳. بازکردن Chrome:** در مرورگر همان دستگاه این آدرس را باز کن:
+```text
+http://127.0.0.1:6080/vnc.html
+```
+رمز VNC را که هنگام نصب خودت تعیین کردی وارد کن. در Chrome به `https://www.youtube.com` برو و وارد حساب Google خودت شو. بعد از کامل‌شدن ورود می‌توانی تونل را ببندی؛ پروفایل Chrome روی VPS باقی می‌ماند.
+
+**۴. فعال‌کردن در ربات:** در گفت‌وگوی خصوصی ربات دستور `/youtube_cookies` را بزن و **Chrome خودکار** را انتخاب کن. اگر نصب‌کننده Chrome را راه‌اندازی کرده باشد، این حالت از ابتدا انتخاب شده است. حالا لینک YouTube را بفرست.
+
+پروفایل دائمی: `/opt/melodyfetch/data/chrome-profile`
+
+#### انتخاب روش از ترمینال
+
+از ریشه پروژه:
 ```bash
 sudo bash scripts/youtube-cookie-mode.sh chrome
 sudo bash scripts/youtube-cookie-mode.sh manual
 sudo bash scripts/youtube-cookie-mode.sh auto
 ```
 
-- `chrome`: فقط پروفایل Chrome.
-- `manual`: فقط فایل دستی؛ ابتدا باید آن را از تلگرام بارگذاری کرده باشی.
-- `auto`: Chrome اولویت دارد و فایل دستی جایگزین است؛ هر دو باید آماده باشند.
+آپدیت، پروفایل Chrome، نشست ورود، رمز VNC و انتخاب روش کوکی را پاک نمی‌کند.
 
-تنظیمات در `data/settings.json` ذخیره می‌شوند و با Restart یا Update باقی می‌مانند. متغیرهای `YOUTUBE_COOKIE_MODE` و `YOUTUBE_CHROME_PROFILE_PATH` در `.env` برای مقدار اولیه و تغییر مسیر پروفایل قابل استفاده‌اند؛ انتخاب انجام‌شده در پنل تلگرام در `settings.json` نگهداری می‌شود.
-
-#### مدیریت سرویس‌ها
+#### بررسی سرویس‌ها
 
 ```bash
+sudo systemctl status melodyfetch-xvfb --no-pager
 sudo systemctl status melodyfetch-chrome --no-pager
 sudo systemctl status melodyfetch-vnc --no-pager
 sudo systemctl status melodyfetch-novnc --no-pager
 sudo journalctl -u melodyfetch-chrome -n 50 --no-pager
 ```
 
-اگر نشست Google منقضی یا باطل شود، باید دوباره از طریق Chrome وارد حساب شوی؛ هیچ روش محلی نمی‌تواند ورود مجدد گوگل را تضمین کند. Chrome و کوکی‌ها را فقط روی سرور مورداعتماد خودت نگه دار. کوکی‌ها معادل اطلاعات دسترسی حساب هستند.
+اگر نشست Google منقضی شود، باید دوباره از طریق VNC وارد حساب شوی. رمز VNC و حساب Google را محرمانه نگه دار؛ کوکی‌ها معادل اطلاعات دسترسی حساب هستند.
 
 ### مالک اصلی و ادمین‌های فرعی
 
