@@ -50,7 +50,12 @@ function buildYouTubeArgs(url, quality, config, output) {
     '--print', 'after_move:%(title)s',
     '-o', output
   ];
-  if (config.youtubeUseCookies === true && config.youtubeCookiesPath) args.push('--cookies', config.youtubeCookiesPath);
+  const cookieMode = config.youtubeCookieMode || 'manual';
+  if ((cookieMode === 'chrome' || cookieMode === 'auto') && config.youtubeChromeProfilePath) {
+    args.push('--cookies-from-browser', `chrome:${config.youtubeChromeProfilePath}`);
+  } else if (config.youtubeUseCookies === true && config.youtubeCookiesPath) {
+    args.push('--cookies', config.youtubeCookiesPath);
+  }
   args.push(url);
   return args;
 }
@@ -87,7 +92,16 @@ async function downloadYouTube(url, quality, config) {
   try {
     processResult = await run(config.ytdlpPath, args, 600000);
   } catch (error) {
-    throw new Error(getYouTubeErrorMessage(error, config.youtubeUseCookies === true));
+    if ((config.youtubeCookieMode || 'manual') === 'auto' && config.youtubeUseCookies === true && config.youtubeCookiesPath) {
+      const fallbackConfig = { ...config, youtubeCookieMode: 'manual' };
+      try {
+        processResult = await run(config.ytdlpPath, buildYouTubeArgs(safeUrl, quality, fallbackConfig, output), 600000);
+      } catch {
+        throw new Error(getYouTubeErrorMessage(error, true));
+      }
+    } else {
+      throw new Error(getYouTubeErrorMessage(error, config.youtubeUseCookies === true || ['chrome','auto'].includes(config.youtubeCookieMode)));
+    }
   }
 
   const candidates = (await fs.readdir(dir)).filter(n => n.startsWith(id + '.') && !n.endsWith('.part'));
@@ -129,14 +143,22 @@ async function downloadYouTubeAudio(url, config) {
   const id = crypto.randomUUID();
   const output = path.join(dir, id + '.%(ext)s');
   const args = ['--no-playlist','--no-warnings','--restrict-filenames','--js-runtimes','node','--remote-components','ejs:github','-f','bestaudio/best','--print','after_move:%(title)s','-o',output];
-  if (config.youtubeUseCookies === true && config.youtubeCookiesPath) args.push('--cookies',config.youtubeCookiesPath);
+  const cookieMode = config.youtubeCookieMode || 'manual';
+  if ((cookieMode === 'chrome' || cookieMode === 'auto') && config.youtubeChromeProfilePath) args.push('--cookies-from-browser', `chrome:${config.youtubeChromeProfilePath}`);
+  else if (config.youtubeUseCookies === true && config.youtubeCookiesPath) args.push('--cookies',config.youtubeCookiesPath);
   args.push(safeUrl);
 
   let processResult;
   try {
     processResult = await run(config.ytdlpPath,args,600000);
   } catch (error) {
-    throw new Error(getYouTubeErrorMessage(error,config.youtubeUseCookies === true));
+    if ((config.youtubeCookieMode || 'manual') === 'auto' && config.youtubeUseCookies === true && config.youtubeCookiesPath) {
+      const fallbackArgs = ['--no-playlist','--no-warnings','--restrict-filenames','--js-runtimes','node','--remote-components','ejs:github','-f','bestaudio/best','--print','after_move:%(title)s','-o',output,'--cookies',config.youtubeCookiesPath,safeUrl];
+      try { processResult = await run(config.ytdlpPath,fallbackArgs,600000); }
+      catch { throw new Error(getYouTubeErrorMessage(error,true)); }
+    } else {
+      throw new Error(getYouTubeErrorMessage(error,config.youtubeUseCookies === true || ['chrome','auto'].includes(config.youtubeCookieMode)));
+    }
   }
 
   const candidates = (await fs.readdir(dir)).filter(n => n.startsWith(id + '.') && !n.endsWith('.part'));
