@@ -7,7 +7,7 @@ PROFILE="$DATA_DIR/chrome-profile"
 id melodyfetch >/dev/null 2>&1 || { echo "MelodyFetch system user not found."; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y xvfb x11vnc novnc websockify
+apt-get install -y curl gnupg ca-certificates xvfb x11vnc novnc websockify
 if ! command -v google-chrome >/dev/null 2>&1; then
   install -d -m 0755 /etc/apt/keyrings
   curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor --yes -o /etc/apt/keyrings/google-chrome.gpg
@@ -91,8 +91,13 @@ if [[ ! -s "$DATA_DIR/chrome-vnc.pass" ]]; then
   chown melodyfetch:melodyfetch "$DATA_DIR/chrome-vnc.pass"
   chmod 600 "$DATA_DIR/chrome-vnc.pass"
 fi
+systemctl stop melodyfetch-novnc melodyfetch-vnc melodyfetch-chrome melodyfetch-xvfb 2>/dev/null || true
 systemctl daemon-reload
-systemctl enable --now melodyfetch-xvfb melodyfetch-chrome melodyfetch-vnc melodyfetch-novnc
+systemctl enable melodyfetch-xvfb melodyfetch-chrome melodyfetch-vnc melodyfetch-novnc
+systemctl start melodyfetch-xvfb
+systemctl restart melodyfetch-chrome
+systemctl restart melodyfetch-vnc
+systemctl restart melodyfetch-novnc
 echo
 echo "Chrome profile: $PROFILE"
 echo "noVNC is bound to 127.0.0.1:6080 only. Connect through an SSH local tunnel."
