@@ -61,6 +61,27 @@ NODE
   done
 }
 
+ensure_optional_chrome() {
+  local answer
+  if command -v google-chrome >/dev/null 2>&1 &&
+     [[ -s "$APP_DIR/data/chrome-vnc.pass" ]] &&
+     [[ -f /etc/systemd/system/melodyfetch-xvfb.service ]] &&
+     [[ -f /etc/systemd/system/melodyfetch-chrome.service ]] &&
+     [[ -f /etc/systemd/system/melodyfetch-vnc.service ]] &&
+     [[ -f /etc/systemd/system/melodyfetch-novnc.service ]]; then
+    log "Chrome automatic-cookie setup already exists; preserving the profile and VNC password."
+    return 0
+  fi
+  printf '\n[MelodyFetch] Set up automatic YouTube cookies with Chrome + secure VNC? [Y/n]: ' > /dev/tty
+  IFS= read -r answer < /dev/tty || answer=""
+  if [[ -z "$answer" || "$answer" =~ ^[Yy]$ ]]; then
+    bash "$APP_DIR/scripts/setup-chrome.sh"
+    ok "Chrome automatic-cookie mode is ready. Sign in through the private VNC tunnel, then select Chrome in /youtube_cookies."
+  else
+    log "Chrome setup skipped. Manual cookie upload remains available in /youtube_cookies."
+  fi
+}
+
 die(){ printf '\n[MelodyFetch][FAIL] %s\n' "$*" >&2; exit 1; }
 cleanup(){ if [[ -n "$ENV_BACKUP" ]]; then rm -f "$ENV_BACKUP"; fi; if [[ -n "$COOKIE_TMP" ]]; then rm -f "$COOKIE_TMP"; fi; }
 on_error(){
@@ -215,6 +236,7 @@ chmod 600 "$APP_DIR/.env"
 ok "Local Telegram Bot API configuration is ready."
 
 prompt_youtube_cookies
+ensure_optional_chrome
 
 log "Applying ownership and starting the provider and bot."
 chown -R melodyfetch:melodyfetch "$APP_DIR"
