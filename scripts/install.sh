@@ -190,9 +190,9 @@ chmod 755 "$APP_DIR"
 printf 'main\n' > "$APP_DIR/.melodyfetch-ref"
 mkdir -p "$APP_DIR/downloads" "$APP_DIR/data"
 
-log "Creating the isolated Python environment and installing yt-dlp plus the PO Token plugin."
+log "Creating the isolated Python environment and installing the SABR-enabled yt-dlp build plus the PO Token plugin."
 python3 -m venv "$APP_DIR/.venv"
-"$APP_DIR/.venv/bin/pip" install --no-cache-dir --upgrade pip yt-dlp instaloader gallery-dl "bgutil-ytdlp-pot-provider==$POT_VERSION"
+"$APP_DIR/.venv/bin/pip" install --no-cache-dir --upgrade pip "yt-dlp[pin] @ git+https://github.com/coletdjnz/yt-dlp-dev@feat/youtube/sabr" instaloader gallery-dl "bgutil-ytdlp-pot-provider==$POT_VERSION"
 ok "yt-dlp and bgutil PO Token plugin installed."
 
 log "Building the local PO Token provider (bound to localhost only)."
