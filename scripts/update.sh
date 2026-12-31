@@ -70,6 +70,7 @@ ensure_optional_chrome() {
      [[ -f /etc/systemd/system/melodyfetch-vnc.service ]] &&
      [[ -f /etc/systemd/system/melodyfetch-novnc.service ]]; then
     log "Chrome automatic-cookie setup already exists; preserving the profile and VNC password."
+    rm -f /usr/local/sbin/melodyfetch-ytdlp-chrome /etc/sudoers.d/melodyfetch-chrome
     systemctl daemon-reload
     systemctl enable --now melodyfetch-xvfb melodyfetch-chrome melodyfetch-vnc melodyfetch-novnc
     return 0
