@@ -126,7 +126,7 @@ npm install --omit=dev --cache "$APP_DIR/.npm-cache"
 ok "Node.js application dependencies updated."
 
 log "Updating the SABR-enabled yt-dlp build and installing the matching PO Token plugin."
-"$APP_DIR/.venv/bin/pip" install --no-cache-dir --upgrade "yt-dlp[pin] @ git+https://github.com/coletdjnz/yt-dlp-dev@feat/youtube/sabr" instaloader gallery-dl "bgutil-ytdlp-pot-provider==$POT_VERSION"
+"$APP_DIR/.venv/bin/pip" install --no-cache-dir --upgrade "yt-dlp[pin] @ git+https://github.com/coletdjnz/yt-dlp-dev@18da70cea0ebde8a78bd98696cb3bb62d73f8b62" instaloader gallery-dl "bgutil-ytdlp-pot-provider==$POT_VERSION"
 "$APP_DIR/.venv/bin/yt-dlp" --version
 ok "yt-dlp and PO Token plugin installed."
 
