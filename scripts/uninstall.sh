@@ -39,6 +39,26 @@ echo
 read -r -p "Type REMOVE to continue: " confirm </dev/tty
 [[ "$confirm" == "REMOVE" ]] || { echo "Cancelled. Nothing was removed."; exit 0; }
 
+log "Stopping and removing optional Chrome/VNC services."
+for unit in melodyfetch-novnc melodyfetch-vnc melodyfetch-chrome melodyfetch-xvfb; do
+  if systemctl disable --now "$unit" >/dev/null 2>&1; then
+    ok "$unit stopped and disabled."
+  else
+    if systemctl is-active --quiet "$unit" 2>/dev/null; then step_fail "Could not stop $unit."; fi
+  fi
+  if rm -f "/etc/systemd/system/$unit.service"; then
+    ok "Removed $unit unit file."
+  else
+    step_fail "Could not remove $unit unit file."
+  fi
+done
+for file in /usr/local/bin/melodyfetch-chrome.sh /usr/local/sbin/melodyfetch-ytdlp-chrome /etc/sudoers.d/melodyfetch-chrome; do
+  rm -f "$file" || step_fail "Could not remove legacy Chrome helper: $file"
+done
+# This APT source/key is created specifically by setup-chrome.sh.
+rm -f /etc/apt/sources.list.d/google-chrome.list /etc/apt/keyrings/google-chrome.gpg
+systemctl daemon-reload || step_fail "systemctl daemon-reload failed after Chrome cleanup."
+
 log "Stopping and removing systemd service."
 if systemctl disable --now "$SERVICE" >/dev/null 2>&1; then
   ok "Service stopped and disabled (or was already stopped)."
