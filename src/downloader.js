@@ -290,6 +290,51 @@ async function listInstagramMedia(dir, id, config) {
   return files.sort((a, b) => path.basename(a).localeCompare(path.basename(b), undefined, { numeric: true, sensitivity: 'base' }));
 }
 
+function extractInstagramCaption(metadata) {
+  if (!metadata || typeof metadata !== 'object') return '';
+  const direct = [
+    metadata.description,
+    typeof metadata.caption === 'string' ? metadata.caption : metadata.caption && metadata.caption.text,
+    metadata.text,
+    metadata.edge_media_to_caption && metadata.edge_media_to_caption.edges &&
+      metadata.edge_media_to_caption.edges[0] && metadata.edge_media_to_caption.edges[0].node &&
+      metadata.edge_media_to_caption.edges[0].node.text,
+    metadata.graphql && metadata.graphql.shortcode_media &&
+      metadata.graphql.shortcode_media.edge_media_to_caption &&
+      metadata.graphql.shortcode_media.edge_media_to_caption.edges &&
+      metadata.graphql.shortcode_media.edge_media_to_caption.edges[0] &&
+      metadata.graphql.shortcode_media.edge_media_to_caption.edges[0].node &&
+      metadata.graphql.shortcode_media.edge_media_to_caption.edges[0].node.text
+  ];
+  for (const value of direct) {
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return '';
+}
+
+async function readInstagramCaption(dir) {
+  const metadataFiles = [];
+  async function walk(current) {
+    for (const entry of await fs.readdir(current, { withFileTypes: true })) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) await walk(full);
+      else if (entry.isFile() && /\\.json(?:\\.info)?$/i.test(entry.name)) metadataFiles.push(full);
+    }
+  }
+  await walk(dir);
+  metadataFiles.sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+  for (const file of metadataFiles) {
+    try {
+      const stat = await fs.stat(file);
+      if (stat.size > 2 * 1024 * 1024) continue;
+      const metadata = JSON.parse(await fs.readFile(file, 'utf8'));
+      const caption = extractInstagramCaption(metadata);
+      if (caption) return caption;
+    } catch { /* Ignore malformed or unrelated metadata sidecars. */ }
+  }
+  return '';
+}
+
 async function getInstagramProfile(url, config) {
   const safeUrl = normalizeInstagramUrl(url);
   if (instagramPathType(safeUrl) !== 'profile') throw new Error('Please send an Instagram profile URL.');
@@ -325,6 +370,7 @@ function buildInstagramYtDlpArgs(url, config, output) {
     '--no-warnings',
     '--restrict-filenames',
     '--ignore-errors',
+    '--write-info-json',
     '--max-filesize', String(config.maxFileSizeMb || config.maxDownloadSizeMb || 1900) + 'M',
     '-f', 'best/bestvideo+bestaudio',
     '-o', output,
@@ -392,13 +438,14 @@ async function downloadInstagram(url, config) {
     throw new Error('دانلود پست Instagram با موتورهای gallery-dl، yt-dlp و Instaloader موفق نشد. ' + cookieHint + ' جزئیات: ' + errors.join(' | ').slice(-1000));
   }
 
+  const caption = await readInstagramCaption(targetDir);
   const totalBytes = (await Promise.all(files.map(file => fs.stat(file)))).reduce((sum, stat) => sum + stat.size, 0);
   const title = type === 'story' || type === 'highlight' ? 'Instagram Story' : 'Instagram carousel/post';
   const caption = '📸 ' + title + '\nInstagram | ' + files.length + ' فایل\n📦 حجم مجموع: ' + formatFileSize(totalBytes);
   return {
-    files, file: files[0], title, caption,
+    files, file: files[0], title, caption, postCaption: caption,
     cleanup: () => fs.rm(targetDir, { recursive: true, force: true })
   };
 }
 
-module.exports = { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInstagram, getInstagramProfile, isInstagramProfileUrl, normalizeInstagramUrl, instagramPathType, buildGalleryDlArgs, buildInstagramYtDlpArgs, assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError };
+module.exports = { downloadYouTube, downloadYouTubeAudio, downloadSoundCloud, downloadInstagram, getInstagramProfile, isInstagramProfileUrl, normalizeInstagramUrl, instagramPathType, buildGalleryDlArgs, buildInstagramYtDlpArgs, extractInstagramCaption, readInstagramCaption, assertSupportedUrl, buildYouTubeArgs, buildSoundCloudArgs, getYouTubeErrorMessage, isYouTubeAuthError };
