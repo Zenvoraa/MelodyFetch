@@ -438,12 +438,12 @@ async function downloadInstagram(url, config) {
     throw new Error('دانلود پست Instagram با موتورهای gallery-dl، yt-dlp و Instaloader موفق نشد. ' + cookieHint + ' جزئیات: ' + errors.join(' | ').slice(-1000));
   }
 
-  const caption = await readInstagramCaption(targetDir);
+  const postCaption = await readInstagramCaption(targetDir);
   const totalBytes = (await Promise.all(files.map(file => fs.stat(file)))).reduce((sum, stat) => sum + stat.size, 0);
   const title = type === 'story' || type === 'highlight' ? 'Instagram Story' : 'Instagram carousel/post';
   const caption = '📸 ' + title + '\nInstagram | ' + files.length + ' فایل\n📦 حجم مجموع: ' + formatFileSize(totalBytes);
   return {
-    files, file: files[0], title, caption, postCaption: caption,
+    files, file: files[0], title, caption, postCaption,
     cleanup: () => fs.rm(targetDir, { recursive: true, force: true })
   };
 }
