@@ -61,10 +61,9 @@ function buildYouTubeArgs(url, quality, config, output) {
 }
 
 async function runYouTubeYtDlp(config, args, timeoutMs = 600000) {
-  const mode = config.youtubeCookieMode || 'manual';
-  if (process.platform === 'linux' && ['chrome', 'auto'].includes(mode) && config.youtubeChromeRunnerPath) {
-    return run(config.sudoPath || 'sudo', ['-n', config.youtubeChromeRunnerPath, ...args], timeoutMs);
-  }
+  // yt-dlp can read Chrome's cookie database using its own browser-cookie
+  // extraction logic. Do not invoke sudo from the bot service: hardened
+  // systemd/container environments may set NoNewPrivileges.
   return run(config.ytdlpPath, args, timeoutMs);
 }
 
