@@ -21,6 +21,8 @@ const config = {
   downloadDir: path.resolve(process.env.DOWNLOAD_DIR || './downloads'),
   ytdlpPath: process.env.YTDLP_PATH || path.resolve(process.platform === 'win32' ? '.venv/Scripts/yt-dlp.exe' : '.venv/bin/yt-dlp'),
   youtubeCookiesPath: path.join(dataDir, 'youtube-cookies.txt'),
+  youtubeChromeProfilePath: process.env.YOUTUBE_CHROME_PROFILE_PATH || path.join(dataDir, 'chrome-profile'),
+  youtubeCookieMode: ['manual', 'chrome', 'auto'].includes(process.env.YOUTUBE_COOKIE_MODE) ? process.env.YOUTUBE_COOKIE_MODE : 'manual',
   instagramCookiesPath: path.join(dataDir, 'instagram-cookies.txt'),
   instagramHelperPath: path.join(appDir, 'scripts', 'instagram.py'),
   pythonPath: path.resolve(process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python'),
@@ -50,7 +52,7 @@ const pendingInstagramCookieTextTimers = new Map();
 const maxConcurrentJobs = Math.max(1, Math.min(5, Number(process.env.MAX_CONCURRENT_JOBS || 3)));
 const maxQueuedJobs = Math.max(1, Math.min(100, Number(process.env.MAX_QUEUED_JOBS || 50)));
 const lang = new Map();
-let settings = { forceJoinEnabled: false, channels: [], youtubeCookiesEnabled: false, youtubeCookiesUpdatedAt: null };
+let settings = { forceJoinEnabled: false, channels: [], youtubeCookiesEnabled: false, youtubeCookiesUpdatedAt: null, youtubeCookieMode: config.youtubeCookieMode };
 let settingsWrite = Promise.resolve();
 
 async function saveSettings() {
@@ -66,7 +68,7 @@ async function loadSettings() {
   await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
   try {
     const saved = JSON.parse(await fs.readFile(settingsFile, 'utf8'));
-    settings = { forceJoinEnabled: saved.forceJoinEnabled === true, channels: Array.isArray(saved.channels) ? saved.channels : [], youtubeCookiesEnabled: saved.youtubeCookiesEnabled === true, youtubeCookiesUpdatedAt: typeof saved.youtubeCookiesUpdatedAt === 'string' ? saved.youtubeCookiesUpdatedAt : null };
+    settings = { forceJoinEnabled: saved.forceJoinEnabled === true, channels: Array.isArray(saved.channels) ? saved.channels : [], youtubeCookiesEnabled: saved.youtubeCookiesEnabled === true, youtubeCookiesUpdatedAt: typeof saved.youtubeCookiesUpdatedAt === 'string' ? saved.youtubeCookiesUpdatedAt : null, youtubeCookieMode: ['manual','chrome','auto'].includes(saved.youtubeCookieMode) ? saved.youtubeCookieMode : config.youtubeCookieMode };
   } catch (e) {
     if (e.code !== 'ENOENT') console.error('Settings read error:', e.message);
     await saveSettings();
@@ -138,6 +140,8 @@ function youtubeCookieKeyboard() {
   return Markup.inlineKeyboard([
     [Markup.button.callback('📤 ارسال یا جایگزینی کوکی / Upload','yc_upload')],
     [Markup.button.callback('📊 وضعیت کوکی / Status','yc_status')],
+    [Markup.button.callback('🖥 Chrome خودکار','yc_mode_chrome'), Markup.button.callback('📄 کوکی دستی','yc_mode_manual')],
+    [Markup.button.callback('🔁 ترکیبی / Auto','yc_mode_auto')],
     [Markup.button.callback('🔛 فعال‌سازی / Enable','yc_on'), Markup.button.callback('🔕 غیرفعال‌سازی / Disable','yc_off')],
     [Markup.button.callback('🗑 حذف کوکی / Delete','yc_delete')]
   ]);
@@ -207,9 +211,14 @@ async function showYoutubeCookiePanel(ctx) {
   const exists = await hasYoutubeCookies();
   const enabled = settings.youtubeCookiesEnabled && exists;
   const updated = settings.youtubeCookiesUpdatedAt || 'ثبت نشده';
+  let chromeAvailable = false;
+  try { chromeAvailable = (await fs.stat(config.youtubeChromeProfilePath)).isDirectory(); } catch {} 
+  const modeLabel = ({ manual: 'کوکی دستی', chrome: 'Chrome خودکار', auto: 'ترکیبی (Chrome سپس کوکی دستی)' })[settings.youtubeCookieMode] || 'کوکی دستی';
   return ctx.reply('مدیریت کوکی YouTube / YouTube Cookie Manager\n' +
     'فایل: ' + (exists ? 'موجود' : 'وجود ندارد') + '\n' +
     'استفاده: ' + (enabled ? 'فعال' : 'غیرفعال') + '\n' +
+    'روش فعال: ' + modeLabel + '\n' +
+    'پروفایل Chrome: ' + (chromeAvailable ? 'پیدا شد' : 'پیدا نشد') + '\n' +
     'آخرین بارگذاری: ' + updated + '\n\n' +
     'برای افزودن یا جایگزینی، فایل cookies.txt را بفرست یا متن کوکی Netscape را Paste کن. برای متن بلند، آن را در چند پیام بفرست و ربات پس از ۸ ثانیه توقف ارسال، متن را به‌صورت خودکار اعتبارسنجی و ذخیره می‌کند؛ نیازی به نوشتن END_COOKIES نیست. پیام‌های حاوی کوکی بلافاصله حذف می‌شوند.\n' +
     'فایل کوکی را در چت عمومی نفرست. محتوای آن در پیام‌ها یا لاگ‌ها نمایش داده نمی‌شود.',
@@ -474,11 +483,23 @@ bot.action(/^adm_fj_(on|off|list)$/, async ctx => {
   if (ctx.match[1] === 'off') { settings.forceJoinEnabled = false; await saveSettings(); return ctx.reply('عضویت اجباری غیرفعال شد.'); }
   return ctx.reply(settings.channels.length ? settings.channels.map((ch,i) => (i+1) + '. ' + ch.title + ' (' + (ch.username || ch.id) + ')').join('\n') : 'هیچ کانالی ثبت نشده است.');
 });
-bot.action(/^yc_(upload|status|on|off|delete)$/, async ctx => {
+bot.action(/^yc_(upload|status|on|off|delete|mode_manual|mode_chrome|mode_auto)$/, async ctx => {
   if (!isAdmin(ctx)) { await ctx.answerCbQuery('Not authorized'); return; }
   const action = ctx.match[1];
   await ctx.answerCbQuery();
   if (action === 'status') return showYoutubeCookiePanel(ctx);
+  if (action.startsWith('mode_')) {
+    const mode = action.slice(5);
+    if (!['manual','chrome','auto'].includes(mode)) return ctx.reply('روش انتخاب‌شده معتبر نیست.');
+    if (mode === 'chrome' || mode === 'auto') {
+      try { if (!(await fs.stat(config.youtubeChromeProfilePath)).isDirectory()) throw new Error('missing'); }
+      catch { return ctx.reply('پروفایل Chrome پیدا نشد. ابتدا Chrome را روی سرور راه‌اندازی و یک‌بار وارد YouTube شو؛ سپس دوباره این روش را فعال کن. مسیر فعلی: ' + config.youtubeChromeProfilePath); }
+    }
+    if (mode === 'auto' && !(await hasYoutubeCookies())) return ctx.reply('برای حالت ترکیبی، ابتدا کوکی دستی را هم بارگذاری کن تا در صورت خطای Chrome جایگزین باشد.');
+    settings.youtubeCookieMode = mode;
+    await saveSettings();
+    return ctx.reply('✅ روش کوکی YouTube تغییر کرد: ' + ({manual:'کوکی دستی',chrome:'Chrome خودکار',auto:'ترکیبی (Chrome سپس کوکی دستی)'})[mode] + '\nبرای بررسی وضعیت: /youtube_cookies');
+  }
   if (action === 'upload') {
     if (!ctx.chat || ctx.chat.type !== 'private') return ctx.reply('برای امنیت حساب، کوکی را فقط در گفت‌وگوی خصوصی با ربات ارسال کن.');
     pendingCookieUpload.add(String(ctx.from.id));
@@ -487,11 +508,15 @@ bot.action(/^yc_(upload|status|on|off|delete)$/, async ctx => {
   }
   if (action === 'on') {
     if (!(await hasYoutubeCookies())) return ctx.reply('ابتدا فایل معتبر cookies.txt را ارسال کن.');
-    settings.youtubeCookiesEnabled = true; await saveSettings();
+    settings.youtubeCookiesEnabled = true;
+    settings.youtubeCookieMode = 'manual';
+    await saveSettings();
     return ctx.reply('استفاده از کوکی YouTube فعال شد.');
   }
   if (action === 'off') {
-    settings.youtubeCookiesEnabled = false; await saveSettings();
+    settings.youtubeCookiesEnabled = false;
+    if (settings.youtubeCookieMode === 'manual' || settings.youtubeCookieMode === 'auto') settings.youtubeCookieMode = 'chrome';
+    await saveSettings();
     return ctx.reply('استفاده از کوکی YouTube غیرفعال شد. فایل حفظ شده است.');
   }
   settings.youtubeCookiesEnabled = false;
@@ -664,7 +689,7 @@ async function executeMediaRequest(request, options = {}) {
   let result;
   try {
     await ctx.reply(getLang(ctx) === 'fa' ? '⏬ پردازش درخواستت شروع شد…' : '⏬ Your request is now processing…');
-    const downloadConfig = isYt ? { ...config, youtubeUseCookies: settings.youtubeCookiesEnabled && await hasYoutubeCookies() } : config;
+    const downloadConfig = isYt ? { ...config, youtubeCookieMode: settings.youtubeCookieMode || config.youtubeCookieMode, youtubeUseCookies: settings.youtubeCookiesEnabled && await hasYoutubeCookies() } : config;
     if (isYt && options.audio) {
       result = await downloadYouTubeAudio(url, downloadConfig);
     } else if (isYt) {
