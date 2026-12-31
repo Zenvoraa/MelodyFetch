@@ -22,6 +22,7 @@ const config = {
   ytdlpPath: process.env.YTDLP_PATH || path.resolve(process.platform === 'win32' ? '.venv/Scripts/yt-dlp.exe' : '.venv/bin/yt-dlp'),
   youtubeCookiesPath: path.join(dataDir, 'youtube-cookies.txt'),
   youtubeChromeProfilePath: process.env.YOUTUBE_CHROME_PROFILE_PATH || path.join(dataDir, 'chrome-profile'),
+  youtubeChromeRunnerPath: process.env.YOUTUBE_CHROME_RUNNER_PATH || '/usr/local/sbin/melodyfetch-ytdlp-chrome',
   youtubeCookieMode: ['manual', 'chrome', 'auto'].includes(process.env.YOUTUBE_COOKIE_MODE) ? process.env.YOUTUBE_COOKIE_MODE : 'manual',
   instagramCookiesPath: path.join(dataDir, 'instagram-cookies.txt'),
   instagramHelperPath: path.join(appDir, 'scripts', 'instagram.py'),
