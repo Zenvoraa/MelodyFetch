@@ -235,7 +235,7 @@ curl -fsSL https://raw.githubusercontent.com/Zenvoraa/MelodyFetch/main/scripts/i
 
 **آپدیت:**
 ```bash
-cd /opt/melodyfetch && curl -fsSL "https://raw.githubusercontent.com/Zenvoraa/MelodyFetch/main/scripts/update.sh?nocache=$(date +%s)" -o /tmp/melodyfetch-update.sh && bash /tmp/melodyfetch-update.sh
+cd /opt/melodyfetch && curl -fsSL "https://raw.githubusercontent.com/Zenvoraa/MelodyFetch/main/scripts/update.sh?nocache=$(date +%s)" -o /tmp/melodyfetch-update.sh && sudo bash /tmp/melodyfetch-update.sh
 ```
 
 اگر Chrome را رد کردی، بعداً می‌توانی اجرا کنی:
