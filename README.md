@@ -331,7 +331,7 @@ sudo journalctl -u melodyfetch-chrome -n 50 --no-pager
 سرویس‌های نصب خودکار:
 - `melodyfetch` — ربات تلگرام
 - `melodyfetch-pot-provider` — تولیدکننده محلی PO Token
-- `melodyfetch-telegram-api` — Local Telegram Bot API
+- `melodyfetch-telegram-api` — Local Telegram Bot API\n- `melodyfetch-xvfb`, `melodyfetch-chrome`, `melodyfetch-vnc`, `melodyfetch-novnc` — نمایش Chrome و ورود امن یک‌باره (اختیاری)
 
 ### بررسی وضعیت و گزارش‌ها
 
