@@ -70,6 +70,8 @@ ensure_optional_chrome() {
      [[ -f /etc/systemd/system/melodyfetch-vnc.service ]] &&
      [[ -f /etc/systemd/system/melodyfetch-novnc.service ]]; then
     log "Chrome automatic-cookie setup already exists; preserving the profile and VNC password."
+    systemctl daemon-reload
+    systemctl enable --now melodyfetch-xvfb melodyfetch-chrome melodyfetch-vnc melodyfetch-novnc
     return 0
   fi
   printf '\n[MelodyFetch] Set up automatic YouTube cookies with Chrome + secure VNC? [Y/n]: ' > /dev/tty
