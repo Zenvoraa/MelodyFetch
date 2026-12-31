@@ -119,6 +119,23 @@ chmod 600 "$VNC_PASS"
 chown -R melodyfetch:melodyfetch "$DATA_DIR"
 chmod 700 "$DATA_DIR" "$PROFILE"
 
+# On a fresh setup, make Chrome the initial YouTube cookie source.
+# Preserve an explicit choice already made by the administrator.
+node - "$DATA_DIR/settings.json" <<'NODE'
+const fs = require('node:fs');
+const file = process.argv[2];
+let settings = {};
+try { settings = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+if (!['manual', 'chrome', 'auto'].includes(settings.youtubeCookieMode)) {
+  settings.youtubeCookieMode = 'chrome';
+}
+fs.mkdirSync(require('node:path').dirname(file), { recursive: true, mode: 0o700 });
+fs.writeFileSync(file, JSON.stringify(settings, null, 2) + '\n', { mode: 0o600 });
+fs.chmodSync(file, 0o600);
+NODE
+chown melodyfetch:melodyfetch "$DATA_DIR/settings.json"
+chmod 600 "$DATA_DIR/settings.json"
+
 systemctl stop melodyfetch-novnc melodyfetch-vnc melodyfetch-chrome melodyfetch-xvfb 2>/dev/null || true
 systemctl daemon-reload
 systemctl enable melodyfetch-xvfb melodyfetch-chrome melodyfetch-vnc melodyfetch-novnc
