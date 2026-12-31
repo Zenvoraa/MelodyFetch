@@ -516,7 +516,6 @@ bot.action(/^yc_(upload|status|on|off|delete|mode_manual|mode_chrome|mode_auto)$
   }
   if (action === 'off') {
     settings.youtubeCookiesEnabled = false;
-    if (settings.youtubeCookieMode === 'manual' || settings.youtubeCookieMode === 'auto') settings.youtubeCookieMode = 'chrome';
     await saveSettings();
     return ctx.reply('استفاده از کوکی YouTube غیرفعال شد. فایل حفظ شده است.');
   }
